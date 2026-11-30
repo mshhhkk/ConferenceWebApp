@@ -1,57 +1,52 @@
-﻿using ConferenceWebApp.Application;
-using ConferenceWebApp.Application.DTOs.ReportsDTOs;
+﻿using ConferenceWebApp.Application.DTOs.ReportsDTOs;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.Domain.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 
-public class ReportService : IReportService
+namespace ConferenceWebApp.Application.Services;
+
+public class ReportService(
+    IReportsRepository reportRepository,
+    IFileService fileService,
+    IUserProfileRepository userProfileRepository,
+    ILogger<ReportService> logger) : IReportService
 {
-    private readonly IReportsRepository _reportRepository;
-    private readonly IFileService _fileService;
-    private readonly IUserProfileRepository _userProfileRepository;
-    private readonly ILogger<ReportService> _logger;
+    private readonly IReportsRepository _reportRepository = reportRepository;
+    private readonly IFileService _fileService = fileService;
+    private readonly IUserProfileRepository _userProfileRepository = userProfileRepository;
+    private readonly ILogger<ReportService> _logger = logger;
 
     private const long MaxFileSize = 50 * 1024 * 1024;
     private static readonly string[] AllowedExtensions = { ".doc", ".docx" };
-
-    public ReportService(
-        IReportsRepository reportRepository,
-        IFileService fileService,
-        IUserProfileRepository userProfileRepository,
-        ILogger<ReportService> logger)
-    {
-        _reportRepository = reportRepository;
-        _fileService = fileService;
-        _userProfileRepository = userProfileRepository;
-        _logger = logger;
-    }
 
     public async Task<Result<List<ReportDTO>>> GetReportsByUserIdAsync(Guid userId)
     {
         try
         {
-            _logger.LogInformation("Запрошен список докладов для пользователя {UserId}", userId);
+            _logger.ReportsRequested(userId);
 
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
-            if (userProfile == null || userProfile.Status == 0)
+            if (userProfile is null || userProfile.Status == 0)
             {
-                _logger.LogWarning("Профиль не найден или не зарегистрирован, UserId={UserId}", userId);
+                _logger.UserProfileNotFound(userId.ToString());
                 return Result<List<ReportDTO>>.Failure("Пользователь не зарегистрирован на конференцию, заполните личную информацию");
             }
 
             var reports = await _reportRepository.GetReportsByUserIdAsync(userId);
             var list = reports.Select(ToReportDTO).ToList();
 
-            _logger.LogInformation("Найдено {Count} доклад(ов) для UserId={UserId}", list.Count, userId);
+            _logger.ReportsLoaded(list.Count, userId);
+
             return Result<List<ReportDTO>>.Success(list);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при получении списка докладов, UserId={UserId}", userId);
+            _logger.ReportsLoadFailed(userId, ex);
             return Result<List<ReportDTO>>.Failure($"Ошибка при загрузке списка докладов: {ex.Message}");
         }
     }
@@ -60,24 +55,24 @@ public class ReportService : IReportService
     {
         try
         {
-            _logger.LogInformation("Получение доклада для редактирования ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportRequested(reportId, userId);
 
             var report = await _reportRepository.GetReportByIdAsync(reportId);
             if (report == null)
             {
-                _logger.LogWarning("Доклад не найден ReportId={ReportId}", reportId);
+                _logger.ReportNotFound(reportId);
                 return Result<EditReportDTO>.Failure("Доклад не найден");
             }
 
-            if (report.UserId != userId || report.AuthorId != userId)
+            if (report.UserId != userId && report.AuthorId != userId)
             {
-                _logger.LogWarning("Попытка доступа к чужому докладу ReportId={ReportId}, UserId={UserId}", reportId, userId);
+                _logger.UnauthorizedReportAccess(reportId, userId);
                 return Result<EditReportDTO>.Failure("Доступ к отчету запрещен");
             }
 
             if (report.Status >= ReportStatus.ThesisApproved)
             {
-                _logger.LogWarning("Попытка изменить утвержденный доклад ReportId={ReportId}", reportId);
+                _logger.ApprovedReportModificationAttempt(reportId);
                 return Result<EditReportDTO>.Failure("Невозможно изменить утвержденный отчет");
             }
 
@@ -85,7 +80,7 @@ public class ReportService : IReportService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при получении доклада ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportUpdateFailed(reportId, userId, ex);
             return Result<EditReportDTO>.Failure($"Ошибка при получении доклада: {ex.Message}");
         }
     }
@@ -94,17 +89,18 @@ public class ReportService : IReportService
     {
         try
         {
-            _logger.LogInformation("Получение списка докладов для редактирования UserId={UserId}", userId);
+            _logger.ReportsRequested(userId);
 
             var reports = await _reportRepository.GetReportsByUserIdAsync(userId);
-            var editReportDTOs = reports.Select(report => ToEditReportDTO(report)).ToList();
+            var list = reports.Select(ToEditReportDTO).ToList();
 
-            _logger.LogInformation("Готово: {Count} доклад(ов) для редактирования, UserId={UserId}", editReportDTOs.Count, userId);
-            return Result<List<EditReportDTO>>.Success(editReportDTOs);
+            _logger.ReportsLoaded(list.Count, userId);
+
+            return Result<List<EditReportDTO>>.Success(list);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при получении докладов для редактирования UserId={UserId}", userId);
+            _logger.ReportsLoadFailed(userId, ex);
             return Result<List<EditReportDTO>>.Failure($"Ошибка при загрузке докладов: {ex.Message}");
         }
     }
@@ -113,25 +109,32 @@ public class ReportService : IReportService
     {
         try
         {
+            _logger.ReportCreationStarted(userId, dto?.ReportTheme);
 
-            _logger.LogInformation("Добавление доклада UserId={UserId}, Theme={Theme}", userId, dto?.ReportTheme);
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
+
+            if (userProfile is null)
+            {
+                return Result.Failure("Профиль не существует");
+            }
+
             if (userProfile.Status < ParticipantStatus.ProfileCompleted)
             {
-                _logger.LogWarning("Попытка добавления дкоалад без заполненного профиля") ;
-                return Result<EditReportDTO>.Failure("Невозможно добавить доклад без заполненной личной информации. Ппожалуйста, перейдите в настройки личного аккаунта для заполнения.");
+                _logger.IncompleteProfileReportCreation(userId);
+                return Result.Failure("Невозможно добавить доклад без заполненной личной информации");
             }
-            var result = ValidateFile(dto!.File);
-            if (!result.IsSuccess)
+
+            var fileValidation = ValidateFile(dto!.File);
+            if (!fileValidation.IsSuccess)
             {
-                _logger.LogWarning("Валидация файла не пройдена: {Reason}", result.ErrorMessage);
-                return result;
+                _logger.FileValidationFailed(fileValidation.ErrorMessage ?? "Unknown");
+                return fileValidation;
             }
 
             var filePath = await _fileService.SaveFileAsync(
                 dto.File,
                 "uploads",
-                new[] { "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+                AllowedExtensions,
                 MaxFileSize);
 
             var report = new Reports
@@ -152,13 +155,14 @@ public class ReportService : IReportService
             };
 
             await _reportRepository.AddReportAsync(report);
-            _logger.LogInformation("Доклад создан ReportId={ReportId}, UserId={UserId}", report.Id, userId);
+
+            _logger.ReportCreated(report.Id, userId);
 
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при создании отчета UserId={UserId}", userId);
+            _logger.ReportCreationFailed(userId, ex);
             return Result.Failure($"Ошибка при создании отчета: {ex.Message}");
         }
     }
@@ -167,53 +171,52 @@ public class ReportService : IReportService
     {
         try
         {
-            _logger.LogInformation("Обновление доклада ReportId={ReportId}, UserId={UserId}", dto.Id, userId);
+            _logger.ReportUpdateStarted(dto.Id, userId);
 
             var report = await _reportRepository.GetReportByIdAsync(dto.Id);
             if (report == null)
             {
-                _logger.LogWarning("Доклад для редактирования не найден ReportId={ReportId}", report!.Id);
-                return Result<EditReportDTO>.Failure("Доклад не найден");
+                _logger.ReportNotFound(dto.Id);
+                return Result.Failure("Доклад не найден");
             }
-            if (report.UserId != userId || report.AuthorId != userId)
+
+            if (report.UserId != userId && report.AuthorId != userId)
             {
-                _logger.LogWarning("Попытка удалить чужой доклад ReportId={ReportId}, UserId={UserId}", report.Id, userId);
-                return Result<EditReportDTO>.Failure("Доступ к отчету запрещен");
+                _logger.UnauthorizedReportAccess(dto.Id, userId);
+                return Result.Failure("Доступ к отчету запрещен");
             }
-            report!.ReportTheme = dto.ReportTheme;
+
+            report.ReportTheme = dto.ReportTheme;
             report.Section = dto.Section;
             report.WorkType = dto.WorkType;
             report.LastUpdatedAt = DateTime.UtcNow;
 
             if (dto.File != null)
             {
-                var resultFile = ValidateFile(dto.File);
-                if (!resultFile.IsSuccess)
+                var fileValidation = ValidateFile(dto.File);
+                if (!fileValidation.IsSuccess)
                 {
-                    _logger.LogWarning("Валидация файла при обновлении не пройдена: {Reason}", resultFile.ErrorMessage);
-                    return resultFile;
+                    _logger.FileValidationFailed(fileValidation.ErrorMessage ?? "Unknown");
+                    return fileValidation;
                 }
-                 if (report.UserId != userId || report.AuthorId != userId)
-                {
-                    _logger.LogWarning("Попытка удалить чужой доклад ReportId={ReportId}, UserId={UserId}", report.Id, userId);
-                    return Result<EditReportDTO>.Failure("Доступ к отчету запрещен");
-                }
+
                 report.FilePath = await _fileService.UpdateFileAsync(
                     dto.File,
                     report.FilePath,
                     "uploads",
-                    new[] { "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+                    AllowedExtensions,
                     MaxFileSize);
             }
 
             await _reportRepository.UpdateReportAsync(report);
-            _logger.LogInformation("Доклад обновлён ReportId={ReportId}, UserId={UserId}", dto.Id, userId);
+
+            _logger.ReportUpdated(dto.Id, userId);
 
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при обновлении отчета ReportId={ReportId}, UserId={UserId}", dto.Id, userId);
+            _logger.ReportUpdateFailed(dto.Id, userId, ex);
             return Result.Failure($"Ошибка при обновлении отчета: {ex.Message}");
         }
     }
@@ -222,36 +225,37 @@ public class ReportService : IReportService
     {
         try
         {
-            _logger.LogInformation("Удаление доклада ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportDeletionStarted(reportId, userId);
 
             var report = await _reportRepository.GetReportByIdAsync(reportId);
             if (report == null)
             {
-                _logger.LogWarning("Доклад для удаления не найден ReportId={ReportId}", reportId);
-                return Result<EditReportDTO>.Failure("Доклад не найден");
+                _logger.ReportNotFound(reportId);
+                return Result.Failure("Доклад не найден");
             }
 
-            if (report.UserId != userId || report.AuthorId != userId)
+            if (report.UserId != userId && report.AuthorId != userId)
             {
-                _logger.LogWarning("Попытка удалить чужой доклад ReportId={ReportId}, UserId={UserId}", reportId, userId);
-                return Result<EditReportDTO>.Failure("Доступ к отчету запрещен");
+                _logger.UnauthorizedReportAccess(reportId, userId);
+                return Result.Failure("Доступ к отчету запрещен");
             }
 
             if (report.Status >= ReportStatus.ThesisApproved)
             {
-                _logger.LogWarning("Попытка удалить утвержденный доклад ReportId={ReportId}", reportId);
-                return Result<EditReportDTO>.Failure("Невозможно изменить утвержденный отчет");
+                _logger.ApprovedReportModificationAttempt(reportId);
+                return Result.Failure("Невозможно удалить утвержденный отчет");
             }
 
             _fileService.DeleteFile(report.FilePath);
             await _reportRepository.DeleteReportAsync(reportId);
 
-            _logger.LogInformation("Доклад удалён ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportDeleted(reportId, userId);
+
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при удалении отчета ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportDeletionFailed(reportId, userId, ex);
             return Result.Failure($"Ошибка при удалении отчета: {ex.Message}");
         }
     }
@@ -260,30 +264,34 @@ public class ReportService : IReportService
     {
         try
         {
-            _logger.LogInformation("Скачивание доклада ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportDownloadStarted(reportId, userId);
 
             var report = await _reportRepository.GetReportByIdAsync(reportId);
             if (report == null)
             {
-                _logger.LogWarning("Доклад для скачивания не найден ReportId={ReportId}", reportId);
+                _logger.ReportNotFound(reportId);
                 return Result<FileStreamResult>.Failure("Доклад не найден");
             }
 
-            if (report.UserId != userId || report.AuthorId != userId)
+            if (report.UserId != userId && report.AuthorId != userId)
             {
-                _logger.LogWarning("Попытка скачать чужой доклад ReportId={ReportId}, UserId={UserId}", reportId, userId);
+                _logger.UnauthorizedReportAccess(reportId, userId);
                 return Result<FileStreamResult>.Failure("Доступ к отчету запрещен");
             }
 
             var (fileStream, contentType, fileName) = _fileService.GetFile(report.FilePath);
-            Console.WriteLine($"ПУТЬ ДО ФАЙЛА: {report.FilePath}");
-            _logger.LogInformation("Доклад отдан на скачивание ReportId={ReportId}, UserId={UserId}", reportId, userId);
+
+            _logger.ReportDownloaded(reportId, userId);
+
             return Result<FileStreamResult>.Success(
-                new FileStreamResult(fileStream, contentType) { FileDownloadName = fileName });
+                new FileStreamResult(fileStream, contentType)
+                {
+                    FileDownloadName = fileName
+                });
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при скачивании отчета ReportId={ReportId}, UserId={UserId}", reportId, userId);
+            _logger.ReportDownloadFailed(reportId, userId, ex);
             return Result<FileStreamResult>.Failure($"Ошибка при загрузке отчета: {ex.Message}");
         }
     }
@@ -291,6 +299,7 @@ public class ReportService : IReportService
     private Result ValidateFile(IFormFile file)
     {
         var extension = Path.GetExtension(file.FileName).ToLower();
+
         if (!AllowedExtensions.Contains(extension))
             return Result.Failure("Допустимы только файлы .doc и .docx");
 
@@ -303,8 +312,12 @@ public class ReportService : IReportService
         ReportTheme = report.ReportTheme,
         Section = EnumDescriptionGetter.Handle(report.Section),
         WorkType = EnumDescriptionGetter.Handle(report.WorkType),
-        UploadedAt = TimeZoneInfo.ConvertTimeFromUtc(report.UploadedAt, TimeZoneInfo.FindSystemTimeZoneById("Russian Standard Time")),
-        LastUpdatedAt = TimeZoneInfo.ConvertTimeFromUtc(report.LastUpdatedAt, TimeZoneInfo.FindSystemTimeZoneById("Russian Standard Time")),
+        UploadedAt = TimeZoneInfo.ConvertTimeFromUtc(
+            report.UploadedAt,
+            TimeZoneInfo.FindSystemTimeZoneById("Russian Standard Time")),
+        LastUpdatedAt = TimeZoneInfo.ConvertTimeFromUtc(
+            report.LastUpdatedAt,
+            TimeZoneInfo.FindSystemTimeZoneById("Russian Standard Time")),
     };
 
     private EditReportDTO ToEditReportDTO(Reports report) => new()

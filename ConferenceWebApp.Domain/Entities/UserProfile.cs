@@ -29,25 +29,25 @@ public class UserProfile
     }
 
 
-    public string? MiddleName { get; set; }
+    public string MiddleName { get; set; } = string.Empty;
 
-    public DateOnly? BirthDate { get; set; }
+    public DateOnly BirthDate { get; set; }
 
     private string _organization = string.Empty;
-    public string? Organization
+    public string Organization
     {
         get => _organization;
         set => _organization = value ?? string.Empty;
     }
         
     private string _specialization = string.Empty;
-    public string? Specialization
+    public string Specialization
     {
         get => _specialization;
         set =>  _specialization = value ?? string.Empty;
     }
 
-    public string? PhoneNumber { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
 
     public string? PhotoUrl { get; set; } = "/images/user.svg";
 

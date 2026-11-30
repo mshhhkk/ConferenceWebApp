@@ -1,33 +1,25 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
+﻿using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Domain.Entities;
-using ConferenceWebApp.Domain.Enums;
 using ConferenceWebApp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 
-[Authorize]
-public class PaymentController : BaseController
-{
-    private readonly UserManager<User> _userManager;
-    private readonly IPaymentService _paymentService;
-    private readonly IUserProfileService _userProfileService;
-    private readonly ILogger<PaymentController> _logger;
+namespace ConferenceWebApp.Controllers;
 
-    public PaymentController(
-        UserManager<User> userManager,
-        IPaymentService paymentService,
-        IUserProfileService userProfileService,
-        ILogger<PaymentController> logger) : base(userProfileService)
-    {
-        _userManager = userManager;
-        _paymentService = paymentService;
-        _userProfileService = userProfileService;
-        _logger = logger;
-    }
+[Authorize]
+public class PaymentController(
+    UserManager<User> userManager,
+    IPaymentService paymentService,
+    IUserProfileService userProfileService,
+    ILogger<PaymentController> logger) : BaseController(userProfileService)
+{
+    private readonly UserManager<User> _userManager = userManager;
+    private readonly IPaymentService _paymentService = paymentService;
+    private readonly IUserProfileService _userProfileService = userProfileService;
+    private readonly ILogger<PaymentController> _logger = logger;
 
     private async Task<(Guid? userId, IActionResult? redirect)> GetCurrentUserIdAsync()
     {

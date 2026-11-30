@@ -2,6 +2,7 @@
 using ConferenceWebApp.Application.DTOs.ReportsDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Validation;
+using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.ViewModels.Admin;

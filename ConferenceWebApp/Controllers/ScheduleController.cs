@@ -1,21 +1,15 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.Interfaces.Services;
+﻿using ConferenceWebApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
 
-public class ScheduleController : BaseController
-{
-    private readonly IScheduleService _scheduleService;
-    private readonly ILogger<ScheduleController> _logger;
+namespace ConferenceWebApp.Controllers;
 
-    public ScheduleController(
-        IUserProfileService userProfileService,
-        IScheduleService scheduleService,
-        ILogger<ScheduleController> logger)
-        : base(userProfileService)
-    {
-        _scheduleService = scheduleService;
-        _logger = logger;
-    }
+public class ScheduleController(
+    IUserProfileService userProfileService,
+    IScheduleService scheduleService,
+    ILogger<ScheduleController> logger) : BaseController(userProfileService)
+{
+    private readonly IScheduleService _scheduleService = scheduleService;
+    private readonly ILogger<ScheduleController> _logger = logger;
 
     public async Task<IActionResult> Index()
     {
@@ -25,7 +19,7 @@ public class ScheduleController : BaseController
 
             var groupedSchedules = await _scheduleService.GetAllGroupedSchedules();
 
-            if (groupedSchedules == null || !groupedSchedules.Any())
+            if (groupedSchedules == null || groupedSchedules.Count == 0)
             {
                 _logger.LogWarning("Сервис вернул пустое расписание");
             }

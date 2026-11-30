@@ -1,7 +1,7 @@
 ﻿using ConferenceWebApp.Application.Extensions;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
-using ConferenceWebApp.Domain.Constants;
+using ConferenceWebApp.Application.Services;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.Infrastructure.Extensions;
 using ConferenceWebApp.Infrastructure.Services;
@@ -18,6 +18,12 @@ public class Program
 {
     public static async Task Main(string[] args)
     {
+        Log.Logger = new LoggerConfiguration()
+       .ReadFrom.Configuration(new ConfigurationBuilder()
+           .AddJsonFile("appsettings.json", optional: true)
+           .AddEnvironmentVariables()
+           .Build())
+       .CreateBootstrapLogger();
 
         var builder = WebApplication.CreateBuilder(args);
 
@@ -28,7 +34,7 @@ public class Program
             uploadsSubfolder = "uploads";
         uploadsSubfolder = uploadsSubfolder.Trim().Trim('/', '\\');
 
-        var uploadsDir = Path.Combine(webRoot, uploadsSubfolder); // физический путь
+        var uploadsDir = Path.Combine(webRoot, uploadsSubfolder); 
         var uploadsUrlPrefix = "/" + uploadsSubfolder;
         Directory.CreateDirectory(uploadsDir);
 
@@ -39,23 +45,11 @@ public class Program
              .AddKeyPerFile("/run/secrets", optional: true)
             .AddEnvironmentVariables();
 
-        Log.Logger = new LoggerConfiguration()
-            .ReadFrom.Configuration(builder.Configuration)
-            .Enrich.FromLogContext()
-            .WriteTo.Console()
-            .WriteTo.File(
-                Path.Combine(builder.Environment.ContentRootPath, "Logs", "log-.txt"),
-                rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: 7,
-                shared: true
-            )
-            .CreateLogger();
-
-        builder.Host.UseSerilog();
+                       );
 
         try
         {
-            Log.Information("Приложение запускается...");
+            Log.Information("Application starting...");
 
             builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
             builder.Services.AddProblemDetails();
@@ -63,8 +57,10 @@ public class Program
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddDistributedMemoryCache();
 
+            builder.Services.AddSerilog((services, lc) => lc.ReadFrom.Configuration(builder.Configuration).ReadFrom.Services(services);
 
-            builder.Services.AddDatabase(builder.Configuration);
+
+           builder.Services.AddDatabase(builder.Configuration);
             builder.Services.AddApplicationServices();
             builder.Services.AddPersistence();
             builder.Services.Configure<ConferenceOptions>(
@@ -175,11 +171,11 @@ public class Program
         }
         catch (Exception ex)
         {
-            Log.Fatal(ex, "Приложение завершилось с фатальной ошибкой");
+            Log.Fatal(ex, "Application terminated unexpectedly");
         }
         finally
         {
-            Log.CloseAndFlush();
+            await Log.CloseAndFlushAsync();
         }
     }
 }

@@ -1,43 +1,32 @@
-﻿using ConferenceWebApp.Application;
-using ConferenceWebApp.Application.Interfaces.Repositories;
+﻿using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
-using System.Net;
-using System.Text.Encodings.Web;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization;
-
-public class UserSecurityService : IUserSecurityService
+namespace ConferenceWebApp.Application.Services;
+public class UserSecurityService(
+    UserManager<User> userManager,
+    IEmailSender emailSender,
+    IUserProfileRepository userProfileRepository,
+    ILogger<UserSecurityService> logger) : IUserSecurityService
 {
-    private readonly IEmailSender _emailSender;
-    private readonly UserManager<User> _userManager;
-    private readonly IUserProfileRepository _userProfileRepository;
-    private readonly ILogger<UserSecurityService> _logger;
-
-    public UserSecurityService(
-        UserManager<User> userManager,
-         IEmailSender emailSender,
-        IUserProfileRepository userProfileRepository,
-        ILogger<UserSecurityService> logger)
-    {
-        _userManager = userManager;
-        _emailSender = emailSender;
-        _userProfileRepository = userProfileRepository;
-        _logger = logger;
-    }
+    private readonly IEmailSender _emailSender = emailSender;
+    private readonly UserManager<User> _userManager = userManager;
+    private readonly IUserProfileRepository _userProfileRepository = userProfileRepository;
+    private readonly ILogger<UserSecurityService> _logger = logger;
 
     public async Task<Result> ChangePasswordAsync(Guid userId, string currentPassword, string newPassword)
     {
-        _logger.LogInformation("Запрос на смену пароля. UserId={UserId}", userId);
+        _logger.PasswordChangeRequested(userId);
 
         try
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null)
             {
-                _logger.LogWarning("Пользователь не найден при смене пароля. UserId={UserId}", userId);
+                _logger.PasswordChangeUserNotFound(userId);
                 return Result.Failure("Пользователь не найден.");
             }
 
@@ -46,42 +35,43 @@ public class UserSecurityService : IUserSecurityService
             if (!result.Succeeded)
             {
                 var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-                _logger.LogWarning("Не удалось сменить пароль. UserId={UserId}. Ошибки: {Errors}", user.Id, errors);
+                _logger.PasswordChangeFailed(userId, errors);
                 return Result.Failure(errors);
             }
 
-            _logger.LogInformation("Пароль успешно изменён. UserId={UserId}", user.Id);
+            _logger.PasswordChanged(userId);
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при изменении пароля. UserId={UserId}", userId);
-            return Result.Failure("Произошла ошибка при изменении пароля.");
+            _logger.PasswordChangeFailed(userId, ex.Message);
+            return Result.Failure("Ошибка смены пароля.");
         }
     }
 
     public async Task<Result> DeleteAccountAsync(Guid userId)
     {
-        _logger.LogInformation("Запрос на удаление аккаунта. UserId={UserId}", userId);
+        _logger.AccountDeletionRequested(userId);
 
         try
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null)
             {
-                _logger.LogWarning("Пользователь не найден при удалении аккаунта. UserId={UserId}", userId);
+                _logger.AccountDeletionUserNotFound(userId);
                 return Result.Failure("Пользователь не найден.");
             }
 
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
+
             if (userProfile != null)
             {
                 await _userProfileRepository.DeleteAsync(userProfile);
-                _logger.LogInformation("Профиль пользователя удалён. UserId={UserId}", userId);
+                _logger.AccountProfileDeleted(userId);
             }
             else
             {
-                _logger.LogInformation("Профиль пользователя не найден, пропускаем удаление профиля. UserId={UserId}", userId);
+                _logger.AccountProfileMissing(userId);
             }
 
             var result = await _userManager.DeleteAsync(user);
@@ -89,46 +79,49 @@ public class UserSecurityService : IUserSecurityService
             if (!result.Succeeded)
             {
                 var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-                _logger.LogWarning("Не удалось удалить аккаунт. UserId={UserId}. Ошибки: {Errors}", userId, errors);
+                _logger.AccountDeletionFailed(userId, new Exception(errors));
                 return Result.Failure(errors);
             }
 
-            _logger.LogInformation("Аккаунт пользователя успешно удалён. UserId={UserId}", userId);
+            _logger.AccountDeleted(userId);
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при удалении аккаунта. UserId={UserId}", userId);
-            return Result.Failure("Произошла ошибка при удалении аккаунта.");
+            _logger.AccountDeletionFailed(userId, ex);
+            return Result.Failure("Ошибка удаления аккаунта.");
         }
     }
+
     public async Task<Result> SendPasswordRecoveryAsync(string email, string baseUrl)
     {
+        _logger.PasswordRecoveryRequested(email);
+
         try
         {
             var user = await _userManager.FindByEmailAsync(email);
             if (user is null || !(await _userManager.IsEmailConfirmedAsync(user)))
-                return Result.Success(); // делаем вид, что письмо отправили
+            {
+                _logger.PasswordRecoverySent(email);
+                return Result.Success();
+            }
 
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
 
-            // Обязательно кодируем токен и параметры
             var link = $"{baseUrl.TrimEnd('/')}/UserSecurity/ResetPassword" +
-                       $"?userId={WebUtility.UrlEncode(user.Id.ToString())}" +
-                       $"&token={WebUtility.UrlEncode(token)}";
+                       $"?userId={Uri.EscapeDataString(user.Id.ToString())}" +
+                       $"&token={Uri.EscapeDataString(token)}";
 
-            var html = $@"
-                    <p>Вы запросили восстановление пароля для аккаунта <b>{HtmlEncoder.Default.Encode(email)}</b>.</p>
-                    <p>Перейдите по ссылке, чтобы задать новый пароль:</p>
-                    <p><a href=""{HtmlEncoder.Default.Encode(link)}"">{HtmlEncoder.Default.Encode(link)}</a></p>
-                    <p>Если вы не запрашивали восстановление, просто игнорируйте это письмо.</p>";
+            var html = $"<p>Reset link: {link}</p>";
 
-            await _emailSender.SendAsync(email, "Восстановление пароля", html);
+            await _emailSender.SendAsync(email, "Reset password", html);
+
+            _logger.PasswordRecoverySent(email);
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка SendPasswordRecoveryAsync email={Email}", email);
+            _logger.PasswordRecoveryFailed(email, ex);
             return Result.Success();
         }
     }
@@ -143,17 +136,15 @@ public class UserSecurityService : IUserSecurityService
 
             var res = await _userManager.ResetPasswordAsync(user, token, newPassword);
             if (!res.Succeeded)
-            {
-                var msg = string.Join("; ", res.Errors.Select(e => $"{e.Code}: {e.Description}"));
-                return Result.Failure(msg);
-            }
+                return Result.Failure(string.Join("; ", res.Errors.Select(e => e.Description)));
 
+            _logger.PasswordResetSuccess(userId);
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка ResetPasswordAsync userId={UserId}", userId);
-            return Result.Failure("Не удалось обновить пароль.");
+            _logger.PasswordRecoveryFailed(userId, ex);
+            return Result.Failure("Ошибка сброса пароля.");
         }
     }
 }

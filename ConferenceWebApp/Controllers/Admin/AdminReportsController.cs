@@ -1,6 +1,6 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.Interfaces.Services;
+﻿using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
+using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

@@ -2,38 +2,43 @@
 using ConferenceWebApp.Application.DTOs.Schedule;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
+using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization.Admin;
+namespace ConferenceWebApp.Application.Services.Admin;
 
-public class ScheduleAdminService : IScheduleAdminService
+public class ScheduleAdminService(
+    IScheduleRepository scheduleRepository,
+    ILogger<ScheduleAdminService> logger) : IScheduleAdminService
 {
-    private readonly IScheduleRepository _scheduleRepository;
-
-    public ScheduleAdminService(IScheduleRepository scheduleRepository)
-    {
-        _scheduleRepository = scheduleRepository;
-    }
+    private readonly IScheduleRepository _scheduleRepository = scheduleRepository;
+    private readonly ILogger<ScheduleAdminService> _logger = logger;
 
     public async Task<List<GroupedScheduleDTO>> GetGroupedScheduleAsync()
     {
+        _logger.ScheduleGroupedRequested();
+
         var schedules = await _scheduleRepository.GetAllAsync();
-        return schedules
+
+        return [.. schedules
             .GroupBy(s => s.Date)
             .Select(g => new GroupedScheduleDTO
             {
                 Date = g.Key.ToDateTime(TimeOnly.MinValue),
-                Events = g.Select(e => new ScheduleDTO
+                Events = [.. g.Select(e => new ScheduleDTO
                 {
                     Id = e.Id,
                     Time = $"{e.StartingTime:hh\\:mm} - {e.EndingTime:hh\\:mm}",
                     Event = e.Description
-                }).ToList()
-            }).ToList();
+                })]
+            })];
     }
 
     public async Task AddScheduleAsync(AdminScheduleDTO dto)
     {
+        _logger.ScheduleCreating(dto.Date, dto.Description);
+
         var schedule = new Schedule
         {
             Id = Guid.NewGuid(),
@@ -44,12 +49,21 @@ public class ScheduleAdminService : IScheduleAdminService
         };
 
         await _scheduleRepository.AddAsync(schedule);
+
+        _logger.ScheduleCreated();
     }
 
     public async Task<AdminScheduleDTO?> GetScheduleForEditAsync(Guid id)
     {
+        _logger.ScheduleEditRequested(id);
+
         var schedule = await _scheduleRepository.GetByIdAsync(id);
-        if (schedule == null) return null;
+
+        if (schedule == null)
+        {
+            _logger.ScheduleNotFound(id);
+            return null;
+        }
 
         return new AdminScheduleDTO
         {
@@ -63,8 +77,15 @@ public class ScheduleAdminService : IScheduleAdminService
 
     public async Task<bool> UpdateScheduleAsync(AdminScheduleDTO dto)
     {
+        _logger.ScheduleUpdating(dto.Id);
+
         var schedule = await _scheduleRepository.GetByIdAsync(dto.Id);
-        if (schedule == null) return false;
+
+        if (schedule == null)
+        {
+            _logger.ScheduleNotFound(dto.Id);
+            return false;
+        }
 
         schedule.Date = dto.Date;
         schedule.StartingTime = dto.StartingTime;
@@ -72,11 +93,18 @@ public class ScheduleAdminService : IScheduleAdminService
         schedule.Description = dto.Description;
 
         await _scheduleRepository.UpdateAsync(schedule);
+
+        _logger.ScheduleUpdated(dto.Id);
+
         return true;
     }
 
     public async Task DeleteScheduleAsync(Guid id)
     {
+        _logger.ScheduleDeleting(id);
+
         await _scheduleRepository.DeleteAsync(id);
+
+        _logger.ScheduleDeleted(id);
     }
 }

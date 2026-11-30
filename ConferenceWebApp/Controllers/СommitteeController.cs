@@ -1,6 +1,6 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.CommiteeDTOs;
+﻿using ConferenceWebApp.Application.DTOs.CommiteeDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Controllers;
 using Microsoft.AspNetCore.Mvc;
 
 public class CommitteeController : BaseController

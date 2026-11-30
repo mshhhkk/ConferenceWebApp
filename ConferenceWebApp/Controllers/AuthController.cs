@@ -1,54 +1,37 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.AuthDTOs;
+﻿using ConferenceWebApp.Application.DTOs.AuthDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Domain.Entities;
-using Humanizer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.VisualStudio.Web.CodeGenerators.Mvc.Templates.BlazorIdentity.Pages.Manage;
 
-public class AuthController : BaseController
+namespace ConferenceWebApp.Controllers;
+public class AuthController(
+    IAuthService authService,
+    IUserProfileService userProfileService,
+    ISessionService sessionService,
+    UserManager<User> userManager,
+    IReportLinkingService linkingService,
+    ILogger<AuthController> logger) : BaseController(userProfileService)
 {
-    private readonly IAuthService _authService;
-    private readonly ISessionService _sessionService;
-    private readonly IUserProfileService _userProfileService;
-    private readonly IReportLinkingService _linkingService;
-    private readonly UserManager<User> _userManager;
-    private readonly ILogger<AuthController> _logger;
-
-    public AuthController(
-        IAuthService authService,
-        IUserProfileService userProfileService,
-        ISessionService sessionService,
-        UserManager<User> userManager,
-        IReportLinkingService linkingService,
-        ILogger<AuthController> logger)
-        : base(userProfileService)
-    {
-        _authService = authService;
-        _sessionService = sessionService;
-        _userProfileService = userProfileService;
-        _linkingService = linkingService;
-        _userManager = userManager;
-        _logger = logger;
-    }
+    private readonly IAuthService _authService = authService;
+    private readonly ISessionService _sessionService = sessionService;
+    private readonly IUserProfileService _userProfileService = userProfileService;
+    private readonly IReportLinkingService _linkingService = linkingService;
+    private readonly UserManager<User> _userManager = userManager;
+    private readonly ILogger<AuthController> _logger = logger;
 
     public IActionResult Login() => View();
     public IActionResult Register() => View();
-
     public IActionResult Verify2SA() => View();
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(
-    LoginDTO dto,
-    [FromServices] FluentValidation.IValidator<LoginDTO> validator)
+    public async Task<IActionResult> Login(LoginDTO dto, [FromServices] FluentValidation.IValidator<LoginDTO> validator)
     {
         var vr = await validator.ValidateAsync(dto);
         if (!vr.IsValid)
         {
-            foreach (var e in vr.Errors)
-                ModelState.AddModelError(e.PropertyName, e.ErrorMessage);
+            foreach (var e in vr.Errors) ModelState.AddModelError(e.PropertyName, e.ErrorMessage);
 
             _logger.LogWarning("Попытка логина с невалидной моделью. Email={Email}", dto.Email);
             
@@ -157,9 +140,11 @@ public class AuthController : BaseController
         if (!result.IsSuccess)
             return BadRequest(result.ErrorMessage);
         var user = await _userManager.GetUserAsync(User);
+
         try
         {
-            var bind = await _linkingService.BindByEmailAsync(user.Id, user.Email);
+            //user точно сущесствует, проверка в authService
+            var bind = await _linkingService.BindByEmailAsync(user!.Id, user!.Email!);
             _logger.LogInformation("Связывание докладов (email={Email}): добавлено={Added}, дублей={Dup}, брак={Bad}",
                 user.Email, bind.Added, bind.SkippedAlreadyExists, bind.SkippedInvalid);
 
@@ -168,9 +153,10 @@ public class AuthController : BaseController
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Ошибка авто-связывания докладов по email={Email}", user.Email);
+            _logger.LogWarning(ex, "Ошибка авто-связывания докладов по email={Email}", user!.Email);
             TempData["Error"] = "Доклады не найдены, пожалуйста, заполните личную информацию";
         }
+
         var userProfileResult = await _userProfileService.GetByUserIdAsync(user!.Id);
         _sessionService.SaveSession("UserProfile", userProfileResult.Value);
         return RedirectToAction("Edit", "PersonalAccount");
@@ -198,4 +184,3 @@ public class AuthController : BaseController
         return RedirectToAction("CheckYourEmail");
     }
 }
-

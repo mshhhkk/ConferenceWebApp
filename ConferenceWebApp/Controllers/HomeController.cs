@@ -2,22 +2,15 @@
 using ConferenceWebApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ConferenceWebApp.Application.Controllers;
+namespace ConferenceWebApp.Controllers;
 
-public class HomeController : BaseController
+public class HomeController(
+    IUserProfileService userProfileService,
+    ICommitteeService committeeService,
+    ILogger<HomeController> logger) : BaseController(userProfileService)
 {
-    private readonly ICommitteeService _committeeService;
-    private readonly ILogger<HomeController> _logger;
-
-    public HomeController(
-        IUserProfileService userProfileService,
-        ICommitteeService committeeService,
-        ILogger<HomeController> logger)
-        : base(userProfileService)
-    {
-        _committeeService = committeeService;
-        _logger = logger;
-    }
+    private readonly ICommitteeService _committeeService = committeeService;
+    private readonly ILogger<HomeController> _logger = logger;
 
     public async Task<IActionResult> Index()
     {

@@ -1,45 +1,37 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
+﻿using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.DTOs.ReportsDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Validation;
 using ConferenceWebApp.Domain.Entities;
-using ConferenceWebApp.Domain.Enums;
 using ConferenceWebApp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 
-[Authorize]
-public class ReportsController : BaseController
-{
-    private readonly IReportService _reportService;
-    private readonly UserManager<User> _userManager;
-    private readonly IUserProfileService _userProfileService;
-    private readonly ISessionService _sessionService;
-    private readonly ILogger<ReportsController> _logger;
 
-    public ReportsController(
-        IReportService reportService,
-        UserManager<User> userManager,
-        IUserProfileService userProfileService,
-        ISessionService sessionService,
-        ILogger<ReportsController> logger) : base(userProfileService)
-    {
-        _reportService = reportService;
-        _userManager = userManager;
-        _userProfileService = userProfileService;
-        _sessionService = sessionService;
-        _logger = logger;
-    }
+namespace ConferenceWebApp.Controllers;
+
+[Authorize]
+public class ReportsController(
+    IReportService reportService,
+    UserManager<User> userManager,
+    IUserProfileService userProfileService,
+    ISessionService sessionService,
+    ILogger<ReportsController> logger) : BaseController(userProfileService)
+{
+    private readonly IReportService _reportService = reportService;
+    private readonly UserManager<User> _userManager = userManager;
+    private readonly IUserProfileService _userProfileService = userProfileService;
+    private readonly ISessionService _sessionService = sessionService;
+    private readonly ILogger<ReportsController> _logger = logger;
 
     private async Task<(Guid? userId, IActionResult? redirect)> GetCurrentUserIdAsync()
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null)
         {
-            _logger.LogWarning("Неавторизованный доступ к Reports.*");
+            _logger.LogWarning("Неавторизованный доступ к Reports.");
             return (null, RedirectToAction("Login", "Auth"));
         }
         return (user.Id, null);
@@ -50,7 +42,6 @@ public class ReportsController : BaseController
         var (userId, redirect) = await GetCurrentUserIdAsync();
         if (redirect != null) return redirect;
 
-        _logger.LogInformation("Открыт список докладов. UserId={UserId}", userId);
 
         var userProfileJson = HttpContext.Session.GetString("UserProfile");
         if (string.IsNullOrEmpty(userProfileJson))

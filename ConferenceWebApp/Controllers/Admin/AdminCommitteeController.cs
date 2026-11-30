@@ -1,7 +1,7 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.Admin;
+﻿using ConferenceWebApp.Application.DTOs.Admin;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
+using ConferenceWebApp.Controllers;
 using Microsoft.AspNetCore.Mvc;
 
 public class AdminCommitteeController : BaseController

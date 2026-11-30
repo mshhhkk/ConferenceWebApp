@@ -1,6 +1,7 @@
 ﻿using ConferenceWebApp.Application.DTOs;
 using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;

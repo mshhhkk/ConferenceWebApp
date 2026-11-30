@@ -1,19 +1,16 @@
 ﻿using ConferenceWebApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ConferenceWebApp.Application.Controllers;
+namespace ConferenceWebApp.Controllers;
 
-public class ArchiveController : BaseController
+public class ArchiveController(IUserProfileService userProfileService) : BaseController(userProfileService)
 {
-
-    public ArchiveController(IUserProfileService userProfileService) : base(userProfileService) { }
-
     public IActionResult Index()
     {
         var model = new ArchiveModel
         {
-            ArchiveYears = new List<ArchiveYear>
-        {
+            ArchiveYears =
+        [
             new ArchiveYear
             {
                 Year = 2024,
@@ -30,7 +27,7 @@ public class ArchiveController : BaseController
                 Volume2Url = "/files/2024_volume2.pdf",
                 PhotosUrl = "/files/2024_photos.zip"
             },
-        }
+        ]
         };
         return View(model);
     }

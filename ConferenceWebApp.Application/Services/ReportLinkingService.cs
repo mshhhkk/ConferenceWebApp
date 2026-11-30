@@ -6,7 +6,7 @@ using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
-namespace ConferenceWebApp.Infrastructure.Services;
+namespace ConferenceWebApp.Application.Services;
 
 public sealed class ReportLinkingService : IReportLinkingService
 {
@@ -175,26 +175,43 @@ public sealed class ReportLinkingService : IReportLinkingService
             existing.Select(x => (x.ReportTheme ?? "").Trim()),
             StringComparer.OrdinalIgnoreCase);
 
-        foreach (var r in rows)
+        int stringCounter = 0;
+        foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
 
-            if (!TryParseSection(r.SectionKey, out var section))
-            { result.SkippedInvalid++; result.Messages.Add($"Пропуск: секция '{r.SectionKey}' у «{r.Title}»."); continue; }
+            if (string.IsNullOrEmpty(row.Title))
+            {
+                result.SkippedInvalid++;
+                result.Messages.Add($"Пропуск: отсутсвует название в строке '{stringCounter}");
+                stringCounter++;
+                continue;
+            }
 
-            if (!TryParseWorkType(r.WorkTypeKey, out var workType))
-            { result.SkippedInvalid++; result.Messages.Add($"Пропуск: тип '{r.WorkTypeKey}' у «{r.Title}»."); continue; }
+            if (!TryParseSection(row.SectionKey, out var section))
+            { 
+                result.SkippedInvalid++; 
+                result.Messages.Add($"Пропуск: секция '{row.SectionKey}' у «{row.Title}».");
+                stringCounter++;
+                continue; }
 
-            var normalized = NormalizeFileName(r.FileName);
+            if (!TryParseWorkType(row.WorkTypeKey, out var workType))
+            { 
+                result.SkippedInvalid++; 
+                result.Messages.Add($"Пропуск: тип '{row.WorkTypeKey}' у «{row.Title}».");
+                stringCounter++;
+                continue; 
+            }
+
+            var normalized = NormalizeFileName(row.FileName);
             if (string.IsNullOrEmpty(normalized))
-            { result.SkippedInvalid++; result.Messages.Add($"Пропуск: пустое имя файла у «{r.Title}»."); continue; }
+            { result.SkippedInvalid++; result.Messages.Add($"Пропуск: пустое имя файла у «{row.Title}»."); continue; }
 
-            // Файл уже занят?
             var owner = await _processed.GetOwnerAsync(normalized, ct);
             if (owner.HasValue && owner.Value != userId)
             {
                 result.SkippedInvalid++;
-                result.Messages.Add($"Файл '{r.FileName}' уже привязан к другому пользователю — пропуск.");
+                result.Messages.Add($"Файл '{row.FileName}' уже привязан к другому пользователю — пропуск.");
                 continue;
             }
 
@@ -203,7 +220,7 @@ public sealed class ReportLinkingService : IReportLinkingService
             { result.SkippedAlreadyExists++; continue; }
 
             // Дубликат по названию
-            if (existingTitles.Contains((r.Title ?? "").Trim()))
+            if (existingTitles.Contains((row.Title ?? "").Trim()))
             { result.SkippedAlreadyExists++; continue; }
 
             // Зафиксируем владение файлом (персистентная «булевая матрица»)
@@ -211,19 +228,19 @@ public sealed class ReportLinkingService : IReportLinkingService
             if (!marked)
             {
                 result.SkippedInvalid++;
-                result.Messages.Add($"Не удалось отметить владение файлом '{r.FileName}' — пропуск.");
+                result.Messages.Add($"Не удалось отметить владение файлом '{row.FileName}' — пропуск.");
                 continue;
             }
 
 
             var virtualPath = $"{_uploadsUrlPrefix}/{normalized}".Replace("//", "/");
-
+          
             var report = new Reports
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
                 AuthorId = userId,
-                ReportTheme = r.Title,
+                ReportTheme = row.Title!, // точно не пустая, проверка выше
                 Section = section,
                 WorkType = workType,
                 Status = ReportStatus.ExtendedThesisApproved,
@@ -233,12 +250,18 @@ public sealed class ReportLinkingService : IReportLinkingService
                 IsAuthor = true
             };
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
+
+            if(userProfile == null)
+            {
+                return;
+            }
+
             if (bindEmail)
             {
                 
-                userProfile.FirstName = r.FirstName;
-                userProfile.LastName = r.Surname;
-                userProfile.MiddleName = r.MiddleName;
+                userProfile.FirstName = row.FirstName!;
+                userProfile.LastName = row.Surname!;
+                userProfile.MiddleName = row.MiddleName!;
                
             }
 
@@ -251,7 +274,7 @@ public sealed class ReportLinkingService : IReportLinkingService
 
             await _reports.AddReportAsync(report);
 
-            existingTitles.Add((r.Title ?? "").Trim());
+            existingTitles.Add((row.Title ?? "").Trim());
             result.Added++;
         }
     }
@@ -273,14 +296,24 @@ public sealed class ReportLinkingService : IReportLinkingService
 
     private static bool TryParseWorkType(string key, out WorkType workType)
     {
-        if (Enum.TryParse(key, ignoreCase: true, out workType)) return true;
+        if (Enum.TryParse(key, true, out workType))
+            return true;
 
         var normalized = key.Trim().ToLowerInvariant();
-        return normalized switch
+
+        switch (normalized)
         {
-            "стендовый" => (workType = WorkType.Стендовый) is WorkType,
-            "доклад" => (workType = WorkType.Доклад) is WorkType,
-            _ => false
-        };
+            case "стендовый":
+                workType = WorkType.Стендовый;
+                return true;
+
+            case "доклад":
+                workType = WorkType.Доклад;
+                return true;
+
+            default:
+                workType = default;
+                return false;
+        }
     }
 }

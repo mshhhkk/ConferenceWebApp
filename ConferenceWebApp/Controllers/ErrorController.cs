@@ -1,16 +1,14 @@
 ﻿using ConferenceWebApp.Models;
 using Microsoft.AspNetCore.Mvc;
 
-[ApiExplorerSettings(IgnoreApi = true)]
-public sealed class ErrorController : Controller
-{
-    private readonly IWebHostEnvironment _env;
-    private readonly ILogger<ErrorController> _logger;
 
-    public ErrorController(IWebHostEnvironment env, ILogger<ErrorController> logger)
-    {
-        _env = env; _logger = logger;
-    }
+namespace ConferenceWebApp.Controllers;
+
+[ApiExplorerSettings(IgnoreApi = true)]
+public sealed class ErrorController(IWebHostEnvironment env, ILogger<ErrorController> logger) : Controller
+{
+    private readonly IWebHostEnvironment _env = env;
+    private readonly ILogger<ErrorController> _logger = logger;
 
     [Route("error")]
     public IActionResult Error()

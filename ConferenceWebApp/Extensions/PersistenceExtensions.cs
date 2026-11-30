@@ -1,6 +1,5 @@
 ﻿using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Persistence.Repositories.Realization;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ConferenceWebApp.Extensions;
 

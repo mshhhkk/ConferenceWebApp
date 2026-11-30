@@ -3,29 +3,21 @@ using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
 using Microsoft.Extensions.Logging;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization;
+namespace ConferenceWebApp.Application.Services;
 
-public class ScheduleService : IScheduleService
+public class ScheduleService(IScheduleRepository scheduleRepository, ILogger<ScheduleService> logger) : IScheduleService
 {
-    private readonly IScheduleRepository _scheduleRepository;
-    private readonly ILogger<ScheduleService> _logger;
-
-    public ScheduleService(IScheduleRepository scheduleRepository, ILogger<ScheduleService> logger)
-    {
-        _scheduleRepository = scheduleRepository;
-        _logger = logger;
-    }
+    private readonly IScheduleRepository _scheduleRepository = scheduleRepository;
+    private readonly ILogger<ScheduleService> _logger = logger;
 
     public async Task<List<GroupedScheduleDTO>> GetAllGroupedSchedules()
     {
-        _logger.LogInformation("Запрос на получение всех расписаний с группировкой по датам");
 
         var schedules = await _scheduleRepository.GetAllAsync();
 
-        if (schedules == null || !schedules.Any())
+        if (schedules == null || schedules.Count == 0)
         {
-            _logger.LogWarning("Расписания не найдены в базе");
-            return new List<GroupedScheduleDTO>();
+            return [];
         }
 
         var grouped = schedules
@@ -40,9 +32,6 @@ public class ScheduleService : IScheduleService
                     Event = e.Description
                 }).ToList()
             }).ToList();
-
-        _logger.LogInformation("Получено {Count} расписаний, сгруппированных в {Groups} групп",
-            schedules.Count, grouped.Count);
 
         return grouped;
     }

@@ -1,13 +1,10 @@
 ﻿using ConferenceWebApp.Application.Interfaces.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ConferenceWebApp.Application.Controllers;
+namespace ConferenceWebApp.Controllers;
 
-public class AboutController : BaseController
+public class AboutController(IUserProfileService userProfileService) : BaseController(userProfileService)
 {
-
-    public AboutController(IUserProfileService userProfileService) : base(userProfileService) { }
-
     public IActionResult Index()
     {
         return View();

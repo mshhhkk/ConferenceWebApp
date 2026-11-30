@@ -3,16 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
 using System.Text.Json;
 
-internal sealed class GlobalExceptionHandler : IExceptionHandler
+internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IWebHostEnvironment env) : IExceptionHandler
 {
-    private readonly ILogger<GlobalExceptionHandler> _logger;
-    private readonly IWebHostEnvironment _env;
-
-    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger, IWebHostEnvironment env)
-    {
-        _logger = logger;
-        _env = env;
-    }
+    private readonly ILogger<GlobalExceptionHandler> _logger = logger;
+    private readonly IWebHostEnvironment _env = env;
 
     public async ValueTask<bool> TryHandleAsync(HttpContext ctx, Exception ex, CancellationToken token)
     {

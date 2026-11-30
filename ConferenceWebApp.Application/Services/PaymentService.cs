@@ -2,45 +2,42 @@
 using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization;
+namespace ConferenceWebApp.Application.Services;
 
-public class PaymentService : IPaymentService
+public class PaymentService(
+    IUserProfileRepository userProfileRepository,
+    IFileService fileService,
+    ILogger<PaymentService> logger) : IPaymentService
 {
-    private readonly IUserProfileRepository _userProfileRepository;
-    private readonly IFileService _fileService;
-    private readonly ILogger<PaymentService> _logger;
-
-    public PaymentService(
-        IUserProfileRepository userProfileRepository,
-        IFileService fileService,
-        ILogger<PaymentService> logger)
-    {
-        _userProfileRepository = userProfileRepository;
-        _fileService = fileService;
-        _logger = logger;
-    }
+    private readonly IUserProfileRepository _userProfileRepository = userProfileRepository;
+    private readonly IFileService _fileService = fileService;
+    private readonly ILogger<PaymentService> _logger = logger;
 
     public async Task<Result<ReceiptFileDTO>> GetReceiptByUserIdAsync(Guid userId)
     {
         try
         {
-            _logger.LogInformation("Получение чека пользователя {UserId}", userId);
+            _logger.ReceiptRequested(userId);
 
             var profile = await _userProfileRepository.GetByUserIdAsync(userId);
+
             if (profile == null || profile.Status < ParticipantStatus.ProfileCompleted)
             {
-                _logger.LogWarning("Профиль пользователя {UserId} не найден или статус ProfileCompleted", userId);
+                _logger.ReceiptProfileInvalid(userId);
                 return Result<ReceiptFileDTO>.Failure("Вы не зарегистрированы на конференцию.");
             }
 
             ReceiptFileDTO? receiptFileDto = null;
+
             if (!string.IsNullOrEmpty(profile.ReceiptFilePath))
             {
                 var fileMetadata = _fileService.TryGetFileMetadata(profile.ReceiptFilePath);
+
                 if (fileMetadata.HasValue)
                 {
                     receiptFileDto = new ReceiptFileDTO
@@ -51,12 +48,13 @@ public class PaymentService : IPaymentService
                 }
             }
 
-            _logger.LogInformation("Чек пользователя {UserId} успешно получен", userId);
+            _logger.ReceiptLoaded(userId);
+
             return Result<ReceiptFileDTO>.Success(receiptFileDto!);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при получении чека пользователя {UserId}", userId);
+            _logger.ReceiptLoadFailed(userId, ex);
             return Result<ReceiptFileDTO>.Failure("Ошибка при загрузке данных чека.");
         }
     }
@@ -65,12 +63,13 @@ public class PaymentService : IPaymentService
     {
         try
         {
-            _logger.LogInformation("Загрузка чека для пользователя {UserId}", userId);
+            _logger.ReceiptUploadStarted(userId);
 
             var profile = await _userProfileRepository.GetByUserIdAsync(userId);
-            if (profile == null || profile!.Status == ParticipantStatus.ParticipationConfirmed)
+
+            if (profile == null || profile.Status == ParticipantStatus.ParticipationConfirmed)
             {
-                _logger.LogWarning("Пользователь {UserId} пытается загрузить чек, но участие уже подтверждено", userId);
+                _logger.ReceiptUploadRejected(userId);
                 return Result.Failure("Оплата уже подтверждена. Загрузка нового чека невозможна.");
             }
 
@@ -80,7 +79,7 @@ public class PaymentService : IPaymentService
             if (!string.IsNullOrEmpty(profile.ReceiptFilePath))
             {
                 _fileService.DeleteFile(profile.ReceiptFilePath);
-                _logger.LogInformation("Удалён старый чек пользователя {UserId}", userId);
+                _logger.OldReceiptDeleted(userId);
             }
 
             var filePath = await _fileService.UpdateFileAsync(
@@ -93,14 +92,16 @@ public class PaymentService : IPaymentService
 
             profile.ReceiptFilePath = filePath;
             profile.Status = ParticipantStatus.CheckSubmitted;
+
             await _userProfileRepository.UpdateAsync(profile);
 
-            _logger.LogInformation("Чек пользователя {UserId} успешно загружен", userId);
+            _logger.ReceiptUploaded(userId);
+
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при загрузке чека пользователя {UserId}", userId);
+            _logger.ReceiptUploadFailed(userId, ex);
             return Result.Failure("Ошибка при загрузке чека.");
         }
     }
@@ -109,23 +110,25 @@ public class PaymentService : IPaymentService
     {
         try
         {
-            _logger.LogInformation("Загрузка файла чека для пользователя {UserId}", userId);
+            _logger.ReceiptDownloadStarted(userId);
 
             var profile = await _userProfileRepository.GetByUserIdAsync(userId);
+
             if (profile == null || string.IsNullOrEmpty(profile.ReceiptFilePath))
             {
-                _logger.LogWarning("Чек не найден для пользователя {UserId}", userId);
+                _logger.ReceiptNotFound(userId);
                 return Result<(Stream, string, string)>.Failure("Чек не найден.");
             }
 
             var fileResult = _fileService.GetFile(profile.ReceiptFilePath);
 
-            _logger.LogInformation("Файл чека успешно загружен для пользователя {UserId}", userId);
+            _logger.ReceiptDownloaded(userId);
+
             return Result<(Stream, string, string)>.Success(fileResult);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при скачивании чека пользователя {UserId}", userId);
+            _logger.ReceiptDownloadFailed(userId, ex);
             return Result<(Stream, string, string)>.Failure("Ошибка при скачивании чека.");
         }
     }

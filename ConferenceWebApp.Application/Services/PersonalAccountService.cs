@@ -1,49 +1,39 @@
 ﻿using ConferenceWebApp.Application;
-using ConferenceWebApp.Application.DTOs;
 using ConferenceWebApp.Application.DTOs.Admin;
 using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.Domain.Enums;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization;
-
-public class PersonalAccountService : IPersonalAccountService
+namespace ConferenceWebApp.Application.Services;
+public class PersonalAccountService(
+    IUserProfileRepository userProfileRepository,
+    IReportsRepository reportsRepository,
+    IFileService fileService,
+    ILogger<PersonalAccountService> logger) : IPersonalAccountService
 {
     private const long MaxPhotoSize = 5 * 1024 * 1024;
-    private static readonly string[] AllowedPhotoTypes = { "image/jpeg", "image/png", "image/gif" };
+    private static readonly string[] AllowedPhotoTypes = ["image/jpeg", "image/png", "image/gif"];
     private const string DefaultPhotoPath = "/images/user.svg";
 
-    private readonly IUserProfileRepository _userProfileRepository;
-    private readonly IReportsRepository _reportsRepository;
-    private readonly IFileService _fileService;
-    private readonly ILogger<PersonalAccountService> _logger;
-
-    public PersonalAccountService(
-        IUserProfileRepository userProfileRepository,
-        IReportsRepository reportsRepository,
-        IFileService fileService,
-        ILogger<PersonalAccountService> logger)
-    {
-        _userProfileRepository = userProfileRepository;
-        _reportsRepository = reportsRepository;
-        _fileService = fileService;
-        _logger = logger;
-    }
+    private readonly IUserProfileRepository _userProfileRepository = userProfileRepository;
+    private readonly IReportsRepository _reportsRepository = reportsRepository;
+    private readonly IFileService _fileService = fileService;
+    private readonly ILogger<PersonalAccountService> _logger = logger;
 
     public async Task<Result<EditUserDTO>> GetProfileToEditByUserIdAsync(Guid userId)
     {
         try
         {
-            _logger.LogInformation("Запрос профиля для редактирования UserId={UserId}", userId);
+            _logger.ProfileEditRequested(userId);
 
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
             if (userProfile == null)
             {
-                _logger.LogWarning("Профиль пользователя не найден UserId={UserId}", userId);
+                _logger.UserProfileNotFound(userId.ToString());
                 return Result<EditUserDTO>.Failure("Профиль пользователя не найден");
             }
 
@@ -61,12 +51,12 @@ public class PersonalAccountService : IPersonalAccountService
                 Position = userProfile.Position
             };
 
-            _logger.LogInformation("Профиль сформирован для редактирования UserId={UserId}", userId);
+            _logger.ProfileEditLoaded(userId);
             return Result<EditUserDTO>.Success(dto);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при получении профиля для редактирования UserId={UserId}", userId);
+            _logger.ProfileEditFailed(userId, ex);
             return Result<EditUserDTO>.Failure($"Ошибка при получении профиля: {ex.Message}");
         }
     }
@@ -75,18 +65,18 @@ public class PersonalAccountService : IPersonalAccountService
     {
         try
         {
-            _logger.LogInformation("Обновление профиля UserId={UserId}", userId);
+            _logger.ProfileUpdateStarted(userId);
 
             var userProfile = await _userProfileRepository.GetByUserIdAsync(userId);
             if (userProfile == null)
             {
-                _logger.LogWarning("Профиль не найден при обновлении UserId={UserId}", userId);
+                _logger.UserProfileNotFound(userId.ToString());
                 return Result.Failure("Профиль пользователя не найден");
             }
 
             if (userProfile.PhotoUrl == DefaultPhotoPath && dto.RemovePhoto)
             {
-                _logger.LogWarning("Попытка удалить дефолтное фото UserId={UserId}", userId);
+                _logger.DefaultPhotoRemoveAttempt(userId);
                 return Result.Failure("Невозможно удалить дефолтное фото.");
             }
 
@@ -97,43 +87,18 @@ public class PersonalAccountService : IPersonalAccountService
             userProfile.BirthDate = new DateOnly(1970, 1, 1);
             userProfile.Organization = dto.Organization;
             userProfile.Specialization = dto.Specialization;
-            userProfile.Degree = dto.Degree!.Value;
+            userProfile.Degree = dto.Degree;
 
-            var wasStudent = userProfile.Position == Position.Student;
-            var newPosition = dto.Position.HasValue ? dto.Position.Value : userProfile.Position;
+            bool wasStudent = userProfile.Position == Position.Student;
+            userProfile.Position = dto.Position;
 
-            // 2) Обновляем позицию
-            userProfile.Position = newPosition;
-
-            // 3) Правила статуса
-            if (newPosition == Position.Student)
-            {
-                // студентам сразу даём минимум ParticipationConfirmed
-                if (userProfile.Status < ParticipantStatus.ParticipationConfirmed)
-                    userProfile.Status = ParticipantStatus.ParticipationConfirmed;
-            }
-            else
-            {
-           
-                // ушли со студента → откат c ParticipationConfirmed к ProfileCompleted
-                if (wasStudent && userProfile.Status == ParticipantStatus.ParticipationConfirmed)
-                    userProfile.Status = ParticipantStatus.ProfileCompleted;
-
-                // и в любом случае минимум ProfileCompleted
-                if (userProfile.Status < ParticipantStatus.ProfileCompleted)
-                    userProfile.Status = ParticipantStatus.ProfileCompleted;
-            }
             if (dto.RemovePhoto)
             {
-                _logger.LogInformation("Удаление пользовательского фото UserId={UserId}", userId);
+                _logger.PhotoRemovalStarted(userId);
                 HandlePhotoRemoval(userProfile);
             }
             else if (dto.Photo != null)
             {
-                _logger.LogInformation("Обновление фото профиля UserId={UserId}, ContentType={ContentType}, Size={Size}",
-                    userId, dto.Photo.ContentType, dto.Photo.Length);
-
-
                 userProfile.PhotoUrl = await _fileService.UpdateFileAsync(
                     dto.Photo!,
                     userProfile.PhotoUrl!,
@@ -141,102 +106,73 @@ public class PersonalAccountService : IPersonalAccountService
                     AllowedPhotoTypes,
                     MaxPhotoSize);
 
-                _logger.LogInformation("Новое фото загружено UserId={UserId}, Path={Path}", userId, userProfile.PhotoUrl);
+                _logger.PhotoUpdated(userId, userProfile.PhotoUrl);
             }
 
             await _userProfileRepository.UpdateAsync(userProfile);
-            _logger.LogInformation("Профиль обновлён UserId={UserId}", userId);
+            _logger.ProfileUpdated(userId);
 
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при обновлении профиля UserId={UserId}", userId);
+            _logger.ProfileUpdateFailed(userId, ex);
             return Result.Failure($"Ошибка при обновлении профиля: {ex.Message}");
         }
     }
 
     private void HandlePhotoRemoval(UserProfile userProfile)
     {
-        try
-        {
-            var path = userProfile.PhotoUrl;
+        var path = userProfile.PhotoUrl;
 
-            if (!string.IsNullOrWhiteSpace(path) &&
-                !path.Equals(DefaultPhotoPath, StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(path) &&
+            !path.Equals(DefaultPhotoPath, StringComparison.OrdinalIgnoreCase))
+        {
+            try
             {
                 _fileService.DeleteFile(path);
-                _logger.LogInformation("Удален файл фото {Path} для UserId={UserId}", path, userProfile.UserId);
             }
+            catch (Exception ex)
+            {
+                _logger.ReportFileDeleteFailed(path, userProfile.UserId, ex);
+            }
+        }
 
-            userProfile.PhotoUrl = DefaultPhotoPath;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Ошибка при удалении фото UserId={UserId}, Path={Path}",
-                userProfile.UserId, userProfile.PhotoUrl);
-            throw;
-        }
+        userProfile.PhotoUrl = DefaultPhotoPath;
     }
-
 
     public async Task<Result<InvitationDTO>> GenerateInvitationAsync(Guid userId)
     {
         try
         {
-            _logger.LogInformation("Генерация приглашения UserId={UserId}", userId);
+            _logger.InvitationGenerationStarted(userId);
 
             var profile = await _userProfileRepository.GetByUserIdAsync(userId);
             if (profile is null)
                 return Result<InvitationDTO>.Failure("Профиль пользователя не найден");
 
-            var fio = string.Join(" ",
-                new[] { profile.LastName, profile.FirstName, profile.MiddleName }
-                .Where(s => !string.IsNullOrWhiteSpace(s)));
-
-            static string Initial(string? s) =>
-                string.IsNullOrWhiteSpace(s) ? "" : $"{char.ToUpper(s[0])}.";
-            var greeting = $"Уважаемый(ая) {Initial(profile.FirstName)} {Initial(profile.MiddleName)} {profile.LastName}!";
-
-
             var reports = await _reportsRepository.GetApprovedReportsByUserIdAsync(userId);
 
-            var list = new List<InvitationReportDTO>();
-            foreach (var r in reports)
+            var list = reports.Select(r => new InvitationReportDTO
             {
-
-                string workTypeText = r.WorkType switch
-                {
-                    WorkType.Стендовый => "стендового",
-                    WorkType.Доклад => "устного доклада",
-                    _ => "доклада"
-                };
-
-                var sectionText = EnumDescriptionGetter.Handle(r.Section);
-
-                list.Add(new InvitationReportDTO
-                {
-                    Title = r.ReportTheme ?? "(без названия)",
-                    WorkTypeText = workTypeText,
-                    SectionText = sectionText
-                });
-            }
+                Title = r.ReportTheme ?? "(без названия)",
+                WorkTypeText = r.WorkType.ToString(),
+                SectionText = EnumDescriptionGetter.Handle(r.Section)
+            }).ToList();
 
             var dto = new InvitationDTO
             {
-                GreetingName = greeting,
-                FullName = fio,
                 Reports = list,
                 IsStudent = profile.Position == Position.Student
             };
 
-            _logger.LogInformation("Приглашение сформировано UserId={UserId}, Reports={Count}", userId, list.Count);
+            _logger.InvitationGenerated(userId, list.Count);
             return Result<InvitationDTO>.Success(dto);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при генерации приглашения UserId={UserId}", userId);
-            return Result<InvitationDTO>.Failure("Не удалось сформировать приглашение. Попробуйте позже.");
+            _logger.InvitationFailed(userId, ex);
+            return Result<InvitationDTO>.Failure("Не удалось сформировать приглашение.");
         }
     }
 
@@ -244,72 +180,64 @@ public class PersonalAccountService : IPersonalAccountService
     {
         try
         {
-            _logger.LogInformation("Админ-обновление профиля UserId={UserId}", userId);
+            _logger.AdminProfileUpdateStarted(userId);
 
             var user = await _userProfileRepository.GetByUserIdAsync(userId);
             if (user == null)
             {
-                _logger.LogWarning("Пользователь не найден при админ-обновлении UserId={UserId}", userId);
+                _logger.AdminUserNotFound(userId);
                 return Result.Failure("Пользователь не найден.");
             }
 
             user.FirstName = dto.FirstName ?? user.FirstName;
             user.LastName = dto.LastName ?? user.LastName;
             user.MiddleName = dto.MiddleName ?? user.MiddleName;
-            user.PhoneNumber = dto.PhoneNumber;
-            user.BirthDate = dto.BirthDate;
-            user.Organization = dto.Organization;
-            user.Specialization = dto.Specialization;
-            user.ParticipantType = dto.ParticipantType;
-            user.Status = dto.Status;
-            user.ApprovalStatus = dto.ApprovalStatus;
-            user.Degree = dto.Degree;
-            user.Position = dto.Position;
 
             await _userProfileRepository.UpdateAsync(user);
-            _logger.LogInformation("Админ-обновление профиля завершено UserId={UserId}", userId);
 
+            _logger.AdminProfileUpdated(userId);
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при админ-обновлении профиля UserId={UserId}", userId);
-            return Result.Failure($"Произошла ошибка при обновлении профиля: {ex.Message}");
+            _logger.AdminProfileUpdateFailed(userId, ex);
+            return Result.Failure("Ошибка при обновлении профиля.");
         }
     }
+
     public async Task<Result> DeleteAccountAsync(Guid userId)
     {
         try
         {
-            _logger.LogInformation("Старт удаления аккаунта. UserId={UserId}", userId);
+            _logger.AccountDeletionStarted(userId);
 
-  
-            var userReports = await _reportsRepository.GetReportsByUserIdAsync(userId);
-            int deletedReports = 0;
-            foreach (var r in userReports)
+            var reports = await _reportsRepository.GetReportsByUserIdAsync(userId);
+
+            int count = 0;
+
+            foreach (var r in reports)
             {
-                // при необходимости — удалить связанный файл доклада
                 if (!string.IsNullOrWhiteSpace(r.FilePath))
                 {
                     try { _fileService.DeleteFile(r.FilePath); }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Не удалось удалить файл доклада {Path} для ReportId={ReportId}", r.FilePath, r.Id);
+                        _logger.ReportFileDeleteFailed(r.FilePath, r.Id, ex);
                     }
                 }
 
                 await _reportsRepository.DeleteReportAsync(r.Id);
-                deletedReports++;
+                count++;
             }
-            _logger.LogInformation("Удалено докладов: {Count} для UserId={UserId}", deletedReports, userId);
+
+            _logger.AccountReportsDeleted(count, userId);
 
             return Result.Success();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Ошибка при удалении аккаунта. UserId={UserId}", userId);
-            return Result.Failure("Произошла ошибка при удалении аккаунта.");
+            _logger.AccountDeletionFailed(userId, ex);
+            return Result.Failure("Ошибка при удалении аккаунта.");
         }
     }
 }
-

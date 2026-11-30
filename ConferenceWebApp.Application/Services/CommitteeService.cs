@@ -3,17 +3,11 @@ using ConferenceWebApp.Application.DTOs.CommiteeDTOs;
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.Services;
 
-namespace ConferenceWebApp.Infrastructure.Services.Realization;
+namespace ConferenceWebApp.Application.Services;
 
-public class CommitteeService : ICommitteeService
+public class CommitteeService(ICommitteRepository committeeRepository) : ICommitteeService
 {
-    private readonly ICommitteRepository _committeeRepository;
-
-    public CommitteeService(
-        ICommitteRepository committeeRepository)
-    {
-        _committeeRepository = committeeRepository;
-    }
+    private readonly ICommitteRepository _committeeRepository = committeeRepository;
 
     public async Task<Result<List<CommitteeDTO>>> GetAllAsync()
     {
