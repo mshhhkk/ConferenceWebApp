@@ -1,8 +1,7 @@
 ﻿using ConferenceWebApp.Application.DTOs.AuthDTOs;
+using ConferenceWebApp.Application.Interfaces.ServiceOrchestrators;
 using ConferenceWebApp.Application.Interfaces.Services;
-using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConferenceWebApp.Controllers;
@@ -12,14 +11,12 @@ public class AuthController(
     IAuthService authService,
     IUserProfileService userProfileService,
     ISessionService sessionService,
-    IReportLinkingService linkingService,
+    IAuthenticationOrchestrator authOrchestrator,
     ILogger<AuthController> logger) : BaseController(userProfileService, logger)
 {
     private readonly IAuthService _authService = authService;
     private readonly ISessionService _sessionService = sessionService;
-    private readonly IUserProfileService _userProfileService = userProfileService;
-    private readonly IReportLinkingService _linkingService = linkingService;
-    private readonly ILogger<AuthController> _logger = logger;
+    private readonly IAuthenticationOrchestrator _authOrchestrator = authOrchestrator;
 
     [AllowAnonymous]
     public IActionResult Login() => View();
@@ -33,11 +30,9 @@ public class AuthController(
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(
-        LoginDTO dto,
-        [FromServices] FluentValidation.IValidator<LoginDTO> validator)
+    public async Task<IActionResult> Login(LoginDTO dto, [FromServices] FluentValidation.IValidator<LoginDTO> validator, CancellationToken ct)
     {
-        var vr = await validator.ValidateAsync(dto);
+        var vr = await validator.ValidateAsync(dto, ct);
         if (!vr.IsValid)
         {
             foreach (var e in vr.Errors)
@@ -60,11 +55,9 @@ public class AuthController(
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Register(
-        RegisterDTO dto,
-        [FromServices] FluentValidation.IValidator<RegisterDTO> validator)
+    public async Task<IActionResult> Register(RegisterDTO dto, [FromServices] FluentValidation.IValidator<RegisterDTO> validator, CancellationToken ct)
     {
-        var vr = await validator.ValidateAsync(dto);
+        var vr = await validator.ValidateAsync(dto, ct);
         if (!vr.IsValid)
         {
             foreach (var e in vr.Errors)
@@ -81,76 +74,55 @@ public class AuthController(
         }
 
         return View("CheckYourEmail");
-     
     }
 
     [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Verify2SA(Verify2SADTO dto)
+    public async Task<IActionResult> Verify2SA(Verify2SADTO dto, CancellationToken ct)
     {
-        var result = await _authService.VerifyTwoStepsAuthAsync(dto);
+        var result = await _authOrchestrator.CompleteTwoFactorLoginAsync(dto, ct);
         if (!result.IsSuccess)
         {
             TempData["Error"] = result.ErrorMessage;
             return RedirectToAction("Index");
         }
 
-        if (RequireUserId(out var userId) is { } redirect) return redirect;
-
-        var userProfileResult = await _userProfileService.GetByUserIdAsync(userId);
-        if (!userProfileResult.IsSuccess)
-        {
-            TempData["Error"] = userProfileResult.ErrorMessage;
-            return View();
-        }
-
-        _sessionService.SaveSession("UserProfile", userProfileResult.Value);
+        _sessionService.SaveSession("UserProfile", result.Value.UserProfile);
         return RedirectToAction("Index", "Home");
     }
 
-
     [HttpPost]
     [Authorize]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
-        var email = User.Identity?.Name ?? "Anonymous";
         await _authService.LogoutAsync();
         _sessionService.DeleteSession("UserProfile");
-
-        _logger.LogInformation("Пользователь {Email} вышел из системы", email);
         return RedirectToAction("Index", "Home");
     }
 
     [AllowAnonymous]
     [HttpGet]
-    public async Task<IActionResult> ConfirmEmail(string userId, string token)
+    public async Task<IActionResult> ConfirmEmail(string userId, string token, CancellationToken ct)
     {
-        if (RequireUserId(out var guidUserId) is { } redirect) return redirect; // TO DO CORRECT PROCESSING WITH USER CREATION ERROR
+        if (!Guid.TryParse(userId, out var guidUserId))
+            return BadRequest("Некорректная ссылка");
 
-        var result = await _authService.ConfirmEmailAsync(guidUserId, token);
+        var result = await _authOrchestrator.ConfirmEmailAndOnboardAsync(guidUserId, token, ct);
         if (!result.IsSuccess)
             return BadRequest(result.ErrorMessage);
 
-        var bindingResult = await _linkingService.BindReportByUserIdAsync(guidUserId);
-        if (bindingResult.Added > 0)
-            TempData["Success"] = $"Подтянули доклады: {bindingResult.Added}. Пожалуйста, заполните личный профиль."; // TO DO ADD PROCCESING OF FAILRE
-       
-        var userProfileResult = await _userProfileService.GetByUserIdAsync(guidUserId);
-        if (!userProfileResult.IsSuccess)
-        {
-            TempData["Error"] = userProfileResult.ErrorMessage;
-            return RedirectToAction("Login", "Auth");
-        }
+        if (result.Value.ReportsAdded > 0)
+            TempData["Success"] = $"Подтянули доклады: {result.Value.ReportsAdded}. Пожалуйста, заполните личный профиль.";
 
-        _sessionService.SaveSession("UserProfile", userProfileResult.Value);
+        _sessionService.SaveSession("UserProfile", result.Value.UserProfile);
         return RedirectToAction("Edit", "PersonalAccount");
     }
 
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResendConfirmation([FromForm] string email)
+    public async Task<IActionResult> ResendConfirmation([FromForm] string email, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email))
         {

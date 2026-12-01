@@ -55,24 +55,24 @@ public class AuthService(
         return Result.Success();
     }
 
-    public async Task<Result> ConfirmEmailAsync(Guid userId, string token)
+    public async Task<Result<string>> ConfirmEmailAsync(Guid userId, string token)
     {
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user == null)
         {
             _logger.UserProfileNotFound(userId.ToString());
-            return Result.Failure("User not found");
+            return Result<string>.Failure("User not found");
         }
 
         var result = await _userManager.ConfirmEmailAsync(user, token);
         if (!result.Succeeded)
         {
             _logger.EmailConfirmFailed(user.Email, userId.ToString());
-            return Result.Failure("Email confirm failed");
+            return Result<string>.Failure("Email confirm failed");
         }
 
         _logger.EmailConfirmed(user.Email);
-        return Result.Success();
+        return Result<string>.Success(user.Email);
     }
 
     public async Task<Result> SendTwoStepCodeAsync(LoginDTO dto)
@@ -92,22 +92,22 @@ public class AuthService(
         return Result.Success();
     }
 
-    public async Task<Result> VerifyTwoStepsAuthAsync(Verify2SADTO dto)
+    public async Task<Result<User>> VerifyTwoStepsAuthAsync(Verify2SADTO dto)
     {
         if (!await _twoFactorService.ValidateCodeAsync(dto.Email, dto.Code))
         {
             _logger.TwoFaInvalid(dto.Email);
-            return Result.Failure("Invalid code");
+            return Result<User>.Failure("Invalid code");
         }
 
         var user = await _userManager.FindByEmailAsync(dto.Email);
         if (user == null)
-            return Result.Failure("User not found");
+            return Result<User>.Failure("User not found");
 
         await _signInManager.SignInAsync(user, true);
 
         _logger.TwoFaSuccess(dto.Email);
-        return Result.Success();
+        return Result<User>.Success(user);
     }
 
     public async Task<Result> ResendConfirmationEmailAsync(string email)

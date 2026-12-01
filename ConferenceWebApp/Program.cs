@@ -1,7 +1,9 @@
 ﻿using ConferenceWebApp.Application.Extensions;
 using ConferenceWebApp.Application.Interfaces.Repositories;
+using ConferenceWebApp.Application.Interfaces.ServiceOrchestrators;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Services;
+using ConferenceWebApp.Application.Services.Orchestrators;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.Infrastructure.Extensions;
 using ConferenceWebApp.Infrastructure.Services;
@@ -79,6 +81,7 @@ public class Program
                 var csvPath = Path.Combine(content, "imports", "reports-comma.csv");
                 return new ReportCsvReader(csvPath, ',', logger);
             });
+            builder.Services.AddScoped<IAuthenticationOrchestrator, AuthenticationOrchestrator>();
             builder.Services.AddScoped<IReportLinkingService>(sp =>
             {
                 var csv = sp.GetRequiredService<IReportCsvReader>();
