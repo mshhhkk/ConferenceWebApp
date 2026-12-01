@@ -11,7 +11,7 @@ public interface IReportService
     Task<Result<List<EditReportDTO>>> GetReportsForEditAsync(Guid userId);
     Task<Result> AddReportAsync(AddReportDTO dto, Guid userId);
 
-    Task<Result> UpdateReportAsync(EditReportDTO dto, Guid userId);
+    Task<Result> TryUpdateReportAsync(EditReportDTO dto, Guid userId);
     Task<Result> DeleteReportAsync(Guid reportId, Guid userId);
 
     Task<Result<FileStreamResult>> DownloadReportAsync(Guid reportId, Guid userId);

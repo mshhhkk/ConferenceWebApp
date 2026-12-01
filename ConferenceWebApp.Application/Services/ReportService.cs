@@ -167,7 +167,7 @@ public class ReportService(
         }
     }
 
-    public async Task<Result> UpdateReportAsync(EditReportDTO dto, Guid userId)
+    public async Task<Result> TryUpdateReportAsync(EditReportDTO dto, Guid userId)
     {
         try
         {

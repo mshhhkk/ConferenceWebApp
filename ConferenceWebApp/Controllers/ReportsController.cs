@@ -23,16 +23,8 @@ public class ReportsController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-            return RedirectToAction("Login", "Auth");
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
-        if (userProfile == null)
-        {
-            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
-            return RedirectToAction("Login", "Auth");
-        }
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var reportsResult = await _reportService.GetReportsByUserIdAsync(userId);
         if (!reportsResult.IsSuccess)
@@ -58,11 +50,8 @@ public class ReportsController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-            return RedirectToAction("Login", "Auth");
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         return View(new AddReportViewModel { UserProfile = userProfile!, Report = new AddReportDTO() });
     }
@@ -73,11 +62,8 @@ public class ReportsController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-            return RedirectToAction("Login", "Auth");
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var validator = new AddReportValidator();
         var validationResult = validator.Validate(vm.Report);
@@ -108,11 +94,8 @@ public class ReportsController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-            return RedirectToAction("Login", "Auth");
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var result = await _reportService.GetReportForEditAsync(id, userId);
         if (!result.IsSuccess)
@@ -136,25 +119,22 @@ public class ReportsController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-            return RedirectToAction("Login", "Auth");
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var validator = new EditReportValidator();
         var validationResult = validator.Validate(vm.Report);
 
         if (!validationResult.IsValid)
         {
-            var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
             vm.UserProfile = userProfile!;
             return View(vm);
         }
 
-        var result = await _reportService.UpdateReportAsync(vm.Report!, userId);
+        var result = await _reportService.TryUpdateReportAsync(vm.Report!, userId);
         if (!result.IsSuccess)
         {
             TempData["Error"] = result.ErrorMessage;
-            var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
             vm.UserProfile = userProfile!;
             return View(vm);
         }

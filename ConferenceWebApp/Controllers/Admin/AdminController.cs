@@ -235,7 +235,7 @@ public class AdminController(IUserProfileService userProfileService, UserManager
             return View(dto);
         }
 
-        var res = await _reportService.UpdateReportAsync(dto, userId);
+        var res = await _reportService.TryUpdateReportAsync(dto, userId);
 
         TempData["Success"] = "Доклад обновлён.";
         return RedirectToAction(nameof(UserReports), new { id = userId });
