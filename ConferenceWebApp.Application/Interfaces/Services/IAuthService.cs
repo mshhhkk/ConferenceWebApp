@@ -6,7 +6,7 @@ public interface IAuthService
 {
     Task<Result> RegisterAsync(RegisterDTO dto);
 
-    Task<Result> ConfirmEmailAsync(string userId, string token);
+    Task<Result> ConfirmEmailAsync(Guid userId, string token);
 
     Task<Result> SendTwoStepCodeAsync(LoginDTO dto);
 

@@ -45,7 +45,7 @@ public class Program
              .AddKeyPerFile("/run/secrets", optional: true)
             .AddEnvironmentVariables();
 
-                       );
+
 
         try
         {
@@ -57,7 +57,7 @@ public class Program
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddDistributedMemoryCache();
 
-            builder.Services.AddSerilog((services, lc) => lc.ReadFrom.Configuration(builder.Configuration).ReadFrom.Services(services);
+            builder.Services.AddSerilog((services, lc) => lc.ReadFrom.Configuration(builder.Configuration).ReadFrom.Services(services));
 
 
            builder.Services.AddDatabase(builder.Configuration);

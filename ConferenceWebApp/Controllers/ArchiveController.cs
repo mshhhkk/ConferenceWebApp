@@ -1,9 +1,11 @@
 ﻿using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConferenceWebApp.Controllers;
 
-public class ArchiveController(IUserProfileService userProfileService) : BaseController(userProfileService)
+public class ArchiveController(IUserProfileService userProfileService, ILogger<ArchiveController> logger) : BaseController(userProfileService, logger)
 {
     public IActionResult Index()
     {

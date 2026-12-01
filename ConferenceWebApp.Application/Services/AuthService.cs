@@ -1,5 +1,4 @@
-﻿using ConferenceWebApp.Application;
-using ConferenceWebApp.Application.DTOs.AuthDTOs;
+﻿using ConferenceWebApp.Application.DTOs.AuthDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Domain;
 using ConferenceWebApp.Domain.Entities;
@@ -56,23 +55,23 @@ public class AuthService(
         return Result.Success();
     }
 
-    public async Task<Result> ConfirmEmailAsync(string userId, string token)
+    public async Task<Result> ConfirmEmailAsync(Guid userId, string token)
     {
-        var user = await _userManager.FindByIdAsync(userId);
+        var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user == null)
         {
-            _logger.UserProfileNotFound(userId);
+            _logger.UserProfileNotFound(userId.ToString());
             return Result.Failure("User not found");
         }
 
         var result = await _userManager.ConfirmEmailAsync(user, token);
         if (!result.Succeeded)
         {
-            _logger.EmailConfirmFailed(user.Email, userId);
+            _logger.EmailConfirmFailed(user.Email, userId.ToString());
             return Result.Failure("Email confirm failed");
         }
 
-        _logger.EmailConfirmed(user.Email ?? userId);
+        _logger.EmailConfirmed(user.Email);
         return Result.Success();
     }
 

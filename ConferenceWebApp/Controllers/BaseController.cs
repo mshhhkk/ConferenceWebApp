@@ -15,7 +15,6 @@ public abstract class BaseController(
 {
     private readonly IUserProfileService _userProfileService = userProfileService;
     protected readonly ILogger Logger = logger;
-
     public override async Task OnActionExecutionAsync(
         ActionExecutingContext context,
         ActionExecutionDelegate next)
@@ -55,29 +54,22 @@ public abstract class BaseController(
         };
     }
 
-    /// <summary>
-    /// Унифицированная проверка авторизации.
-    /// </summary>
-    protected async Task<(Guid? userId, IActionResult? redirect)> GetCurrentUserIdAsync(
-        UserManager<User> userManager,
-        [CallerMemberName] string action = "")
+    protected IActionResult? RequireUserId(out Guid userId)
     {
-        var user = await userManager.GetUserAsync(User);
-        if (user is null)
+        var id = CurrentUserId;
+        if (id is null)
         {
             Logger.LogWarning(
-                "Unauthorized access attempt: Controller={Controller}, Action={Action}, Path={Path}",
+                "Unauthorized access attempt: Controller={Controller}, Path={Path}",
                 GetType().Name.Replace("Controller", ""),
-                action,
                 HttpContext.Request.Path);
-            return (null, RedirectToAction("Login", "Auth"));
+            userId = Guid.Empty;
+            return RedirectToAction("Login", "Auth");
         }
-        return (user.Id, null);
+        userId = id.Value;
+        return null;
     }
 
-    /// <summary>
-    /// Унифицированная проверка ModelState.
-    /// </summary>
     protected bool ValidateModelState(object dto, [CallerMemberName] string action = "")
     {
         if (ModelState.IsValid) return true;
@@ -96,13 +88,11 @@ public abstract class BaseController(
         return false;
     }
 
-    /// <summary>
-    /// Текущий UserId из Claims (без запроса в БД).
-    /// </summary>
     protected Guid? CurrentUserId
     {
         get
         {
+            if (User.Identity?.IsAuthenticated != true) return null;
             var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             return Guid.TryParse(id, out var guid) ? guid : null;
         }

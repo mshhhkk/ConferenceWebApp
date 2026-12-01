@@ -1,19 +1,15 @@
 ﻿using ConferenceWebApp.Application.DTOs.Admin;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
-using ConferenceWebApp.Controllers;
 using Microsoft.AspNetCore.Mvc;
 
-public class AdminCommitteeController : BaseController
+namespace ConferenceWebApp.Controllers.Admin;
+public class AdminCommitteeController(
+    IAdminCommitteeService committeeService,
+    IUserProfileService userProfileService,
+    ILogger<AdminCommitteeController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly IAdminCommitteeService _committeeService;
-
-    public AdminCommitteeController(
-        IAdminCommitteeService committeeService,
-        IUserProfileService userProfileService) : base(userProfileService)
-    {
-        _committeeService = committeeService;
-    }
+    private readonly IAdminCommitteeService _committeeService = committeeService;
 
     [HttpGet]
     public async Task<IActionResult> Index()

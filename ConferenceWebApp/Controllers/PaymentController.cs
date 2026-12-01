@@ -11,55 +11,33 @@ namespace ConferenceWebApp.Controllers;
 
 [Authorize]
 public class PaymentController(
-    UserManager<User> userManager,
     IPaymentService paymentService,
     IUserProfileService userProfileService,
-    ILogger<PaymentController> logger) : BaseController(userProfileService)
+    ILogger<PaymentController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly UserManager<User> _userManager = userManager;
     private readonly IPaymentService _paymentService = paymentService;
-    private readonly IUserProfileService _userProfileService = userProfileService;
-    private readonly ILogger<PaymentController> _logger = logger;
-
-    private async Task<(Guid? userId, IActionResult? redirect)> GetCurrentUserIdAsync()
-    {
-        var user = await _userManager.GetUserAsync(User);
-        if (user == null)
-        {
-            _logger.LogWarning("Неавторизованный доступ к PaymentController");
-            return (null, RedirectToAction("Login", "Auth"));
-        }
-        return (user.Id, null);
-    }
 
     public async Task<IActionResult> Index()
     {
-        var (userId, redirect) = await GetCurrentUserIdAsync();
-        if (redirect != null) return redirect;
-
-        _logger.LogInformation("Открыт список докладов. UserId={UserId}", userId);
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
         var userProfileJson = HttpContext.Session.GetString("UserProfile");
         if (string.IsNullOrEmpty(userProfileJson))
         {
-            _logger.LogWarning("Сессия без UserProfile. Redirect -> Login. UserId={UserId}", userId);
             return RedirectToAction("Login", "Auth");
         }
 
         var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
         if (userProfile == null)
         {
-            _logger.LogError("Не удалось десериализовать UserProfile из сессии. UserId={UserId}", userId);
             TempData["Error"] = "Не удалось загрузить профиль пользователя.";
             return RedirectToAction("Login", "Auth");
         }
 
 
-        var resultReceipt = await _paymentService.GetReceiptByUserIdAsync(userId!.Value);
+        var resultReceipt = await _paymentService.GetReceiptByUserIdAsync(userId);
         if (!resultReceipt.IsSuccess)
         {
-            _logger.LogWarning("У пользователя {UserId} нет чека: {Error}",
-                userId, resultReceipt.ErrorMessage);
             TempData["Error"] = resultReceipt.ErrorMessage;
             return View(new ReceiptFileViewModel
             {
@@ -67,8 +45,6 @@ public class PaymentController(
                 ReceiptFile = new ReceiptFileDTO()
             });
         }
-
-        _logger.LogInformation("Чек найден для UserId={UserId}", userId);
 
         var vm = new ReceiptFileViewModel
         {
@@ -82,30 +58,22 @@ public class PaymentController(
     [HttpPost]
     public async Task<IActionResult> UploadReceipt(ReceiptUploadDTO model)
     {
-        var (userId, redirect) = await GetCurrentUserIdAsync();
-        if (redirect != null) return redirect;
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
         if (model?.Receipt == null || model.Receipt.Length == 0)
         {
-            _logger.LogWarning("Попытка загрузки пустого файла. UserId={UserId}", userId);
             TempData["Error"] = "Файл чека не выбран.";
             return RedirectToAction("Index");
         }
 
-        _logger.LogInformation("Загрузка чека. UserId={UserId}, File={File}, Size={Size}",
-            userId, model.Receipt.FileName, model.Receipt.Length);
-
-        var result = await _paymentService.UploadReceiptAsync(userId!.Value, model.Receipt);
+        var result = await _paymentService.UploadReceiptAsync(userId, model.Receipt);
 
         if (!result.IsSuccess)
         {
-            _logger.LogError("Ошибка загрузки чека. UserId={UserId}: {Error}",
-                userId, result.ErrorMessage);
             TempData["Error"] = result.ErrorMessage;
         }
         else
         {
-            _logger.LogInformation("Чек успешно загружен. UserId={UserId}", userId);
             TempData["Success"] = "Чек успешно загружен";
         }
 
@@ -114,22 +82,14 @@ public class PaymentController(
 
     public async Task<IActionResult> DownloadReceipt()
     {
-        var (userId, redirect) = await GetCurrentUserIdAsync();
-        if (redirect != null) return redirect;
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        _logger.LogInformation("Запрос на скачивание чека. UserId={UserId}", userId);
-
-        var result = await _paymentService.DownloadReceiptAsync(userId!.Value);
+        var result = await _paymentService.DownloadReceiptAsync(userId);
         if (!result.IsSuccess)
         {
-            _logger.LogWarning("Не удалось скачать чек. UserId={UserId}: {Error}",
-                userId, result.ErrorMessage);
             TempData["Error"] = result.ErrorMessage;
             return RedirectToAction("Index");
         }
-
-        _logger.LogInformation("Чек отдан на скачивание. UserId={UserId}, FileName={FileName}",
-            userId, result.Value.FileName);
 
         return File(result.Value.FileStream, result.Value.ContentType, result.Value.FileName);
     }

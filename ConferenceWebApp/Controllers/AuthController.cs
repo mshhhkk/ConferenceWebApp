@@ -1,99 +1,90 @@
 ﻿using ConferenceWebApp.Application.DTOs.AuthDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Domain.Entities;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConferenceWebApp.Controllers;
+
+[Authorize]
 public class AuthController(
     IAuthService authService,
     IUserProfileService userProfileService,
     ISessionService sessionService,
-    UserManager<User> userManager,
     IReportLinkingService linkingService,
-    ILogger<AuthController> logger) : BaseController(userProfileService)
+    ILogger<AuthController> logger) : BaseController(userProfileService, logger)
 {
     private readonly IAuthService _authService = authService;
     private readonly ISessionService _sessionService = sessionService;
     private readonly IUserProfileService _userProfileService = userProfileService;
     private readonly IReportLinkingService _linkingService = linkingService;
-    private readonly UserManager<User> _userManager = userManager;
     private readonly ILogger<AuthController> _logger = logger;
 
+    [AllowAnonymous]
     public IActionResult Login() => View();
+
+    [AllowAnonymous]
     public IActionResult Register() => View();
+
+    [AllowAnonymous]
     public IActionResult Verify2SA() => View();
 
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(LoginDTO dto, [FromServices] FluentValidation.IValidator<LoginDTO> validator)
-    {
-        var vr = await validator.ValidateAsync(dto);
-        if (!vr.IsValid)
-        {
-            foreach (var e in vr.Errors) ModelState.AddModelError(e.PropertyName, e.ErrorMessage);
-
-            _logger.LogWarning("Попытка логина с невалидной моделью. Email={Email}", dto.Email);
-            
-            return View(dto);
-        }
-
-        var result = await _authService.SendTwoStepCodeAsync(dto);
-        if (!result.IsSuccess)
-        {
-            _logger.LogWarning("Ошибка логина для {Email}: {Error}", dto.Email, result.ErrorMessage);
-            TempData["Error"] = result.ErrorMessage;
-            return View(dto);
-        }
-
-        _logger.LogInformation("Пользователь {Email} успешно прошёл первый этап логина", dto.Email);
-        TempData["2fa_email"] = dto.Email;
-        return RedirectToAction("Verify2SA", new { email = dto.Email });
-    }
-
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Register(
-    RegisterDTO dto,
-    [FromServices] FluentValidation.IValidator<RegisterDTO> validator)
+    public async Task<IActionResult> Login(
+        LoginDTO dto,
+        [FromServices] FluentValidation.IValidator<LoginDTO> validator)
     {
         var vr = await validator.ValidateAsync(dto);
         if (!vr.IsValid)
         {
             foreach (var e in vr.Errors)
                 ModelState.AddModelError(e.PropertyName, e.ErrorMessage);
+        }
 
-            _logger.LogWarning("Попытка регистрации с невалидной моделью (FluentValidation). Email={Email}", dto.Email);
+        if (!ValidateModelState(dto)) return View(dto);
+
+        var result = await _authService.SendTwoStepCodeAsync(dto);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
             return View(dto);
         }
 
-        try
-        {
-            _logger.LogInformation("Старт регистрации пользователя. Email={Email}", dto.Email);
-
-            var result = await _authService.RegisterAsync(dto);
-
-            if (!result.IsSuccess)
-            {
-                _logger.LogWarning("Ошибка регистрации для {Email}: {Error}", dto.Email, result.ErrorMessage);
-                ModelState.AddModelError(string.Empty, result.ErrorMessage!);
-                return View(dto);
-            }
-
-            _logger.LogInformation("Пользователь {Email} успешно зарегистрирован. Отправлено письмо подтверждения.", dto.Email);
-            return View("CheckYourEmail");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Необработанная ошибка при регистрации пользователя {Email}", dto.Email);
-            ModelState.AddModelError(string.Empty, "Произошла ошибка при регистрации. Попробуйте позже.");
-            return View(dto);
-        }
+        TempData["2fa_email"] = dto.Email;
+        return RedirectToAction("Verify2SA", new { email = dto.Email });
     }
 
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Register(
+        RegisterDTO dto,
+        [FromServices] FluentValidation.IValidator<RegisterDTO> validator)
+    {
+        var vr = await validator.ValidateAsync(dto);
+        if (!vr.IsValid)
+        {
+            foreach (var e in vr.Errors)
+                ModelState.AddModelError(e.PropertyName, e.ErrorMessage);
+        }
 
+        if (!ValidateModelState(dto)) return View(dto);
 
+        var result = await _authService.RegisterAsync(dto);
+        if (!result.IsSuccess)
+        {
+            ModelState.AddModelError(string.Empty, result.ErrorMessage!);
+            return View(dto);
+        }
+
+        return View("CheckYourEmail");
+     
+    }
+
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Verify2SA(Verify2SADTO dto)
@@ -101,28 +92,26 @@ public class AuthController(
         var result = await _authService.VerifyTwoStepsAuthAsync(dto);
         if (!result.IsSuccess)
         {
-            _logger.LogWarning("Ошибка 2FA для {Email}: {Error}", dto.Email, result.ErrorMessage);
             TempData["Error"] = result.ErrorMessage;
             return RedirectToAction("Index");
         }
 
-        _logger.LogInformation("Пользователь {Email} успешно вошёл в систему", dto.Email);
-        var user = await _userManager.GetUserAsync(User);
-        var userProfileResult = await _userProfileService.GetByUserIdAsync(user!.Id);
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
+        var userProfileResult = await _userProfileService.GetByUserIdAsync(userId);
         if (!userProfileResult.IsSuccess)
         {
-            _logger.LogError("Не удалось загрузить профиль пользователя {Email}", dto.Email);
             TempData["Error"] = userProfileResult.ErrorMessage;
             return View();
         }
 
         _sessionService.SaveSession("UserProfile", userProfileResult.Value);
-
         return RedirectToAction("Index", "Home");
     }
 
+
     [HttpPost]
+    [Authorize]
     public async Task<IActionResult> Logout()
     {
         var email = User.Identity?.Name ?? "Anonymous";
@@ -133,37 +122,33 @@ public class AuthController(
         return RedirectToAction("Index", "Home");
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> ConfirmEmail(string userId, string token)
     {
-        var result = await _authService.ConfirmEmailAsync(userId, token);
+        if (RequireUserId(out var guidUserId) is { } redirect) return redirect; // TO DO CORRECT PROCESSING WITH USER CREATION ERROR
+
+        var result = await _authService.ConfirmEmailAsync(guidUserId, token);
         if (!result.IsSuccess)
             return BadRequest(result.ErrorMessage);
-        var user = await _userManager.GetUserAsync(User);
 
-        try
+        var bindingResult = await _linkingService.BindReportByUserIdAsync(guidUserId);
+        if (bindingResult.Added > 0)
+            TempData["Success"] = $"Подтянули доклады: {bindingResult.Added}. Пожалуйста, заполните личный профиль."; // TO DO ADD PROCCESING OF FAILRE
+       
+        var userProfileResult = await _userProfileService.GetByUserIdAsync(guidUserId);
+        if (!userProfileResult.IsSuccess)
         {
-            //user точно сущесствует, проверка в authService
-            var bind = await _linkingService.BindByEmailAsync(user!.Id, user!.Email!);
-            _logger.LogInformation("Связывание докладов (email={Email}): добавлено={Added}, дублей={Dup}, брак={Bad}",
-                user.Email, bind.Added, bind.SkippedAlreadyExists, bind.SkippedInvalid);
-
-            if (bind.Added > 0)
-                TempData["Success"] = $"Подтянули доклады: {bind.Added}. Пожалуйста, заполните личный профиль. ";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Ошибка авто-связывания докладов по email={Email}", user!.Email);
-            TempData["Error"] = "Доклады не найдены, пожалуйста, заполните личную информацию";
+            TempData["Error"] = userProfileResult.ErrorMessage;
+            return RedirectToAction("Login", "Auth");
         }
 
-        var userProfileResult = await _userProfileService.GetByUserIdAsync(user!.Id);
         _sessionService.SaveSession("UserProfile", userProfileResult.Value);
         return RedirectToAction("Edit", "PersonalAccount");
     }
 
-
     [HttpPost]
+    [AllowAnonymous]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ResendConfirmation([FromForm] string email)
     {

@@ -19,11 +19,9 @@ public sealed class ErrorController(IWebHostEnvironment env, ILogger<ErrorContro
             Message = "Попробуйте позже. Если ошибка повторяется — сообщите нам."
         };
 
-        Response.StatusCode = 500; // важно, чтобы был реальный статус
+        Response.StatusCode = 500; 
         return View("FriendlyError", vm);
     }
-
-
 
 
     [Route("error/{code:int}")]

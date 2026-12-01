@@ -1,5 +1,7 @@
 ﻿using ConferenceWebApp.Application.DTOs.CommiteeDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConferenceWebApp.Controllers;
@@ -7,35 +9,20 @@ namespace ConferenceWebApp.Controllers;
 public class HomeController(
     IUserProfileService userProfileService,
     ICommitteeService committeeService,
-    ILogger<HomeController> logger) : BaseController(userProfileService)
+    ILogger<HomeController> logger) : BaseController(userProfileService, logger)
 {
     private readonly ICommitteeService _committeeService = committeeService;
     private readonly ILogger<HomeController> _logger = logger;
 
     public async Task<IActionResult> Index()
     {
-        try
+        ViewBag.Message = TempData["Error"];
+        var result = await _committeeService.GetAllAsync();
+        if (!result.IsSuccess)
         {
-            _logger.LogInformation("Запрошена главная страница (Home/Index)");
-
-            ViewBag.Message = TempData["Error"];
-
-            var result = await _committeeService.GetAllAsync();
-            if (!result.IsSuccess)
-            {
-                _logger.LogWarning("Ошибка при получении списка комитета: {Error}", result.ErrorMessage);
-                TempData["Error"] = result.ErrorMessage;
-                return View(new List<CommitteeDTO>());
-            }
-
-            _logger.LogInformation("Главная страница загружена. Количество членов комитета: {Count}", result.Value.Count);
-            return View(result.Value);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Критическая ошибка при загрузке главной страницы");
-            TempData["Error"] = "Не удалось загрузить данные. Попробуйте позже.";
+            TempData["Error"] = result.ErrorMessage;
             return View(new List<CommitteeDTO>());
         }
+        return View(result.Value);
     }
 }

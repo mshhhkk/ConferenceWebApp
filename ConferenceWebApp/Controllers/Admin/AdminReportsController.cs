@@ -2,23 +2,22 @@
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
 using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
+using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-[Authorize(Roles = SystemRoles.Admin)]
-public class AdminReportsController : BaseController
-{
-    private readonly IReportAdminService _reportService;
-    private readonly IWebHostEnvironment _env;
+namespace ConferenceWebApp.Controllers.Admin;
 
-    public AdminReportsController(
-        IReportAdminService reportService,
-        IUserProfileService userProfileService,
-        IWebHostEnvironment env) : base(userProfileService)
-    {
-        _reportService = reportService;
-        _env = env;
-    }
+[Authorize(Roles = SystemRoles.Admin)]
+public class AdminReportsController(
+    IReportAdminService reportService,
+    IUserProfileService userProfileService,
+    IWebHostEnvironment env,
+    ILogger<AdminReportsController> logger) : BaseController(userProfileService, logger)
+{
+    private readonly IReportAdminService _reportService = reportService;
+    private readonly IWebHostEnvironment _env = env;
 
     public async Task<IActionResult> Index(string? search)
     {

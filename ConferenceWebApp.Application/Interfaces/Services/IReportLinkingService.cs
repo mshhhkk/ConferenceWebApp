@@ -8,7 +8,7 @@ namespace ConferenceWebApp.Application.Interfaces.Services;
 
 public interface IReportLinkingService
 {
-    Task<LinkingResult> BindByEmailAsync(Guid userId, string email, CancellationToken ct = default);
+    Task<LinkingResult> BindReportByUserIdAsync(Guid userId, string email, CancellationToken ct = default); //add null email check
     Task<LinkingResult> BindByNameAsync(Guid userId, string surname, string? firstName, string? middleName, CancellationToken ct = default);
 }
 public sealed class LinkingResult

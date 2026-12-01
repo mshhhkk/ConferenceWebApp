@@ -4,33 +4,24 @@ using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConferenceWebApp.Application.Controllers;
 
-public class UserSecurityController : BaseController
+[Authorize]
+public class UserSecurityController(
+    IUserProfileService userProfileService,
+    IUserSecurityService userSecurityService,
+    UserManager<User> userManager,
+    IConfiguration cfg,
+    ILogger<UserSecurityController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly IUserSecurityService _userSecurityService;
-    private readonly IUserProfileService _userProfileService;
-    private readonly UserManager<User> _userManager;          
-    private readonly IConfiguration _cfg;
-    private readonly ILogger<UserSecurityController> _logger;
-
-    public UserSecurityController(
-        IUserProfileService userProfileService,
-        IUserSecurityService userSecurityService,
-        UserManager<User> userManager,                     
-        IConfiguration cfg,
-        ILogger<UserSecurityController> logger)
-        : base(userProfileService)
-    {
-        _userSecurityService = userSecurityService;
-        _userProfileService = userProfileService;
-        _userManager = userManager;                         
-        _cfg = cfg;
-        _logger = logger;
-    }
+    private readonly IUserSecurityService _userSecurityService = userSecurityService;
+    private readonly UserManager<User> _userManager = userManager;          
+    private readonly IConfiguration _cfg = cfg;
+    private readonly ILogger<UserSecurityController> _logger = logger;
 
     [HttpGet]
     public IActionResult ChangePassword() => View();
@@ -39,16 +30,9 @@ public class UserSecurityController : BaseController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ChangePassword(ChangePasswordDTO model)
     {
-        if (!ModelState.IsValid) return View(model);
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var user = await _userManager.GetUserAsync(User);       // ← используем UserManager
-        if (user is null)
-        {
-            _logger.LogWarning("ChangePassword: user is null (not authenticated)");
-            return RedirectToAction("Login", "Auth");
-        }
-
-        var res = await _userSecurityService.ChangePasswordAsync(user.Id, model.CurrentPassword, model.NewPassword);
+        var res = await _userSecurityService.ChangePasswordAsync(userId, model.CurrentPassword, model.NewPassword);
         if (!res.IsSuccess)
         {
             if ((res.ErrorMessage ?? "").Contains("Incorrect password", StringComparison.OrdinalIgnoreCase))
@@ -63,10 +47,12 @@ public class UserSecurityController : BaseController
         return RedirectToAction("Index", "Home");
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult PasswordRecovery() => View(new PasswordRecoveryDTO());
 
     [HttpPost]
+    [AllowAnonymous]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> PasswordRecovery(PasswordRecoveryDTO dto)
     {
@@ -86,6 +72,7 @@ public class UserSecurityController : BaseController
         return RedirectToAction("Login", "Auth");
     }
 
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult ResetPassword(string userId, string token)
     {
@@ -95,6 +82,7 @@ public class UserSecurityController : BaseController
         return View(new ResetPasswordDTO { UserId = userId, Token = token });
     }
 
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ResetPassword(ResetPasswordDTO dto)
@@ -116,14 +104,9 @@ public class UserSecurityController : BaseController
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteAccount()
     {
-        var user = await _userManager.GetUserAsync(User); 
-        if (user is null)
-        {
-            _logger.LogWarning("DeleteAccount: user is null (not authenticated)");
-            return RedirectToAction("Login", "Auth");
-        }
+        if(RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var res = await _userSecurityService.DeleteAccountAsync(user.Id);
+        var res = await _userSecurityService.DeleteAccountAsync(userId);
         if (!res.IsSuccess)
         {
             TempData["Error"] = res.ErrorMessage ?? "Не удалось удалить аккаунт.";

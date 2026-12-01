@@ -2,7 +2,6 @@
 using ConferenceWebApp.Application.DTOs.ReportsDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Validation;
-using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
 using ConferenceWebApp.Domain.Entities;
 using ConferenceWebApp.ViewModels.Admin;
@@ -10,22 +9,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-namespace ConferenceWebApp.Application.Controllers.Admin;
+namespace ConferenceWebApp.Controllers.Admin;
 
 [Authorize(Roles = SystemRoles.Admin)]
-public class AdminController : BaseController
+public class AdminController(IUserProfileService userProfileService, UserManager<User> userManager, IReportService reportService, IPersonalAccountService personalAccountService, ILogger<AdminController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly IUserProfileService _userProfileService;
-    private readonly UserManager<User> _userManager;
-    private readonly IReportService _reportService;
-    private readonly IPersonalAccountService _personalAccountService;
-    public AdminController(IUserProfileService userProfileService, UserManager<User> userManager, IReportService reportService, IPersonalAccountService personalAccountService) : base(userProfileService)
-    {
-        _userProfileService = userProfileService;
-        _userManager = userManager;
-        _reportService = reportService;
-        _personalAccountService = personalAccountService;
-    }
+    private readonly IUserProfileService _userProfileService = userProfileService;
+    private readonly UserManager<User> _userManager = userManager;
+    private readonly IReportService _reportService = reportService;
+    private readonly IPersonalAccountService _personalAccountService = personalAccountService;
 
     public async Task<IActionResult> Index()
     {

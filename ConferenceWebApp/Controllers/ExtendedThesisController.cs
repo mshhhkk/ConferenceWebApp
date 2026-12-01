@@ -1,153 +1,114 @@
-﻿//using ConferenceWebApp.Application.Controllers;
-//using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
-//using ConferenceWebApp.Application.Interfaces.Services;
-//using ConferenceWebApp.Domain.Entities;
-//using ConferenceWebApp.ViewModels;
-//using Microsoft.AspNetCore.Authorization;
-//using Microsoft.AspNetCore.Identity;
-//using Microsoft.AspNetCore.Mvc;
-//using Newtonsoft.Json;
+﻿using ConferenceWebApp.Application.Controllers;
+using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
+using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Controllers;
+using ConferenceWebApp.Domain.Entities;
+using ConferenceWebApp.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
 
-//[Authorize]
-//public class ExtendedThesisController : BaseController
-//{
-//    private readonly UserManager<User> _userManager;
-//    private readonly IExtendedThesisService _thesisService;
-//    private readonly IUserProfileService _userProfileService;
-//    private readonly ILogger<ExtendedThesisController> _logger; 
+[Authorize]
+public class ExtendedThesisController(
+    IExtendedThesisService thesisService,
+    IUserProfileService userProfileService,
+    ILogger<ExtendedThesisController> logger) : BaseController(userProfileService, logger)
+{
+    private readonly IExtendedThesisService _thesisService = thesisService;
+    private readonly IUserProfileService _userProfileService = userProfileService;
+    private readonly ILogger<ExtendedThesisController> _logger = logger;
 
-//    public ExtendedThesisController(
-//        UserManager<User> userManager,
-//        IExtendedThesisService thesisService,
-//        IUserProfileService userProfileService,
-//        ILogger<ExtendedThesisController> logger) 
-//        : base(userProfileService)
-//    {
-//        _userManager = userManager;
-//        _thesisService = thesisService;
-//        _userProfileService = userProfileService;
-//        _logger = logger;
-//    }
+    public async Task<IActionResult> Index()
+    {
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-//    private async Task<(Guid? userId, IActionResult? redirect)> GetCurrentUserIdAsync()
-//    {
-//        var user = await _userManager.GetUserAsync(User);
-//        if (user == null)
-//        {
-//            _logger.LogWarning("Неавторизованный доступ к {Action}", nameof(ExtendedThesisController));
-//            return (null, RedirectToAction("Login", "Auth"));
-//        }
-//        return (user.Id, null);
-//    }
+        var userProfileJson = HttpContext.Session.GetString("UserProfile");
+        if (string.IsNullOrEmpty(userProfileJson))
+        {
+            return RedirectToAction("Login", "Auth");
+        }
 
-//    public async Task<IActionResult> Index()
-//    {
-//        var (userId, redirect) = await GetCurrentUserIdAsync();
-//        if (redirect != null) return redirect;
+        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
+        if (userProfile == null)
+        { 
+            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
+            return RedirectToAction("Login", "Auth");
+        }
 
-//        _logger.LogInformation("Загрузка списка расширенных тезисов для UserId={UserId}", userId);
+        var resultExtThesis = await _thesisService.GetExtendedThesisesAsync(userId);
+        if (!resultExtThesis.IsSuccess)
+        {
+            ViewBag.ErrorMessage = resultExtThesis.ErrorMessage;
+            return View(new ExtendedThesisViewModel
+            {
+                UserProfile = userProfile,
+                ReportsWithoutTheses = resultExtThesis.Value.ReportsWithoutTheses
+            });
+        }
 
-//        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-//        if (string.IsNullOrEmpty(userProfileJson))
-//        {
-//            _logger.LogWarning("Сессия без UserProfile. Redirect -> Login. UserId={UserId}", userId);
-//            return RedirectToAction("Login", "Auth");
-//        }
+        var vm = new ExtendedThesisViewModel
+        {
+            UserProfile = userProfile,
+            ReportsWithTheses = resultExtThesis.Value.ReportsWithTheses,
+            ReportsWithoutTheses = resultExtThesis.Value.ReportsWithoutTheses
+        };
+        return View(vm);
+    }
 
-//        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
-//        if (userProfile == null)
-//        {
-//            _logger.LogError("Не удалось десериализовать UserProfile из сессии. UserId={UserId}", userId);
-//            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
-//            return RedirectToAction("Login", "Auth");
-//        }
+    public async Task<IActionResult> Edit(Guid reportId)
+    {
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-//        var resultExtThesis = await _thesisService.GetExtendedThesisesAsync(userId!.Value);
-//        if (!resultExtThesis.IsSuccess)
-//        {
-//            _logger.LogError("Ошибка загрузки тезисов для {UserId}: {Error}", userId, resultExtThesis.ErrorMessage);
-//            ViewBag.ErrorMessage = resultExtThesis.ErrorMessage;
-//            return View(new ExtendedThesisViewModel
-//            {
-//                UserProfile = userProfile,
-//                ReportsWithoutTheses = resultExtThesis.Value.ReportsWithoutTheses
-//            });
-//        }
+        var userProfileJson = HttpContext.Session.GetString("UserProfile");
+        if (string.IsNullOrEmpty(userProfileJson))
+        {
+            return RedirectToAction("Login", "Auth");
+        }
 
-//        _logger.LogInformation("Пользователь {UserId} загрузил {Count} тезисов", userId, resultExtThesis.Value.ReportsWithTheses.Count);
+        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
+        if (userProfile == null)
+        {
+            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
+            return RedirectToAction("Login", "Auth");
+        }
 
-//        var vm = new ExtendedThesisViewModel
-//        {
-//            UserProfile = userProfile,
-//            ReportsWithTheses = resultExtThesis.Value.ReportsWithTheses,
-//            ReportsWithoutTheses = resultExtThesis.Value.ReportsWithoutTheses
-//        };
-//        return View(vm);
-//    }
+        var result = await _thesisService.GetThesisAsync(userId, reportId);
+        if (!result.IsSuccess)
+        {
+            ViewBag.ErrorMessage = result.ErrorMessage;
+            return View("Error");
+        }
 
-//    public async Task<IActionResult> Edit(Guid reportId)
-//    {
-//        var (userId, redirect) = await GetCurrentUserIdAsync();
-//        if (redirect != null) return redirect;
+        var vm = new EditExtendedThesisViewModel
+        {
+            UserProfile = userProfile,
+            Thesis = result.Value
+        };
 
-//        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-//        if (string.IsNullOrEmpty(userProfileJson))
-//        {
-//            _logger.LogWarning("Сессия без UserProfile. Redirect -> Login. UserId={UserId}", userId);
-//            return RedirectToAction("Login", "Auth");
-//        }
+        return View(vm);
+    }
 
-//        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
-//        if (userProfile == null)
-//        {
-//            _logger.LogError("Не удалось десериализовать UserProfile из сессии. UserId={UserId}", userId);
-//            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
-//            return RedirectToAction("Login", "Auth");
-//        }
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(EditExtendedThesisViewModel vm)
+    {
+        if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-//        var result = await _thesisService.GetThesisAsync(userId!.Value, reportId);
-//        if (!result.IsSuccess)
-//        {
-//            _logger.LogError("Ошибка получения тезиса ReportId={ReportId}, UserId={UserId}: {Error}", reportId, userId, result.ErrorMessage);
-//            ViewBag.ErrorMessage = result.ErrorMessage;
-//            return View("Error");
-//        }
+        var resultEdit = await _thesisService.GetThesisAsync(userId, vm.Thesis.ReportId);
+        if (!resultEdit.IsSuccess)
+        {
+            TempData["Error"] = resultEdit.ErrorMessage;
+            return View(vm);
+        }
 
-//        var vm = new EditExtendedThesisViewModel
-//        {
-//            UserProfile = userProfile,
-//            Thesis = result.Value
-//        };
-
-//        return View(vm);
-//    }
-
-//    [HttpPost]
-//    [ValidateAntiForgeryToken]
-//    public async Task<IActionResult> Edit(EditExtendedThesisViewModel vm)
-//    {
-//        var (userId, redirect) = await GetCurrentUserIdAsync();
-//        if (redirect != null) return redirect;
-
-//        _logger.LogInformation("Пользователь {UserId} сохраняет изменения тезиса ReportId={ReportId}", userId, vm.Thesis.ReportId);
-
-//        var resultEdit = await _thesisService.GetThesisAsync(userId!.Value, vm.Thesis.ReportId);
-//        if (!resultEdit.IsSuccess)
-//        {
-//            _logger.LogError("Ошибка загрузки тезиса для редактирования ReportId={ReportId}: {Error}", vm.Thesis.ReportId, resultEdit.ErrorMessage);
-//            TempData["Error"] = resultEdit.ErrorMessage;
-//            return View(vm);
-//        }
-
-//        var result = await _thesisService.UpdateExtendedThesisAsync(userId!.Value, vm.Thesis);
-//        if (!result.IsSuccess)
-//        {
-//            _logger.LogWarning("Не удалось обновить тезис ReportId={ReportId}, UserId={UserId}: {Error}", vm.Thesis.ReportId, userId, result.ErrorMessage);
-//            TempData["Error"] = result.ErrorMessage;
-//            return View(vm);
-//        }
-//        TempData["Success"] = "Расширенный тезис успешно обновлен!";
-//        _logger.LogInformation("Пользователь {UserId} успешно обновил тезис ReportId={ReportId}", userId, vm.Thesis.ReportId);
-//        return RedirectToAction(nameof(Index));
-//    }
-//}
+        var result = await _thesisService.UpdateExtendedThesisAsync(userId, vm.Thesis);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return View(vm);
+        }
+        TempData["Success"] = "Расширенный тезис успешно обновлен!";
+        return RedirectToAction(nameof(Index));
+    }
+}

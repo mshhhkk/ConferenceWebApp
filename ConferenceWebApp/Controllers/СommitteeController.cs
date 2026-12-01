@@ -1,47 +1,28 @@
 ﻿using ConferenceWebApp.Application.DTOs.CommiteeDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Controllers;
+using ConferenceWebApp.Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
-public class CommitteeController : BaseController
+public class CommitteeController(
+    ICommitteeService committeeService,
+    IUserProfileService userProfileService,
+    ILogger<CommitteeController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly ICommitteeService _committeeService;
-    private readonly ILogger<CommitteeController> _logger;
-
-    public CommitteeController(
-        ICommitteeService committeeService,
-        IUserProfileService userProfileService,
-        ILogger<CommitteeController> logger)
-        : base(userProfileService)
-    {
-        _committeeService = committeeService;
-        _logger = logger;
-    }
+    private readonly ICommitteeService _committeeService = committeeService;
 
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        try
+        var result = await _committeeService.GetAllAsync();
+
+        if (!result.IsSuccess)
         {
-            _logger.LogInformation("Запрошен список комитета");
-
-            var result = await _committeeService.GetAllAsync();
-
-            if (!result.IsSuccess)
-            {
-                _logger.LogWarning("Не удалось получить список комитета: {Error}", result.ErrorMessage);
-                ViewBag.Message = result.ErrorMessage;
-                return View(new List<CommitteeDTO>());
-            }
-
-            _logger.LogInformation("Получено членов комитета: {Count}", result.Value?.Count ?? 0);
-            return View(result.Value);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Ошибка при получении списка комитета");
-            ViewBag.Message = "Не удалось загрузить состав комитета. Попробуйте позже.";
+            ViewBag.Message = result.ErrorMessage;
             return View(new List<CommitteeDTO>());
         }
+
+        return View(result.Value);
     }
 }

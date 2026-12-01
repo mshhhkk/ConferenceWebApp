@@ -1,23 +1,18 @@
 ﻿using ConferenceWebApp.Application.DTOs.Admin;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
-using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
-[Authorize(Roles = SystemRoles.Admin)]
-public class AdminCheckPaymentController : BaseController
-{
-    private readonly IAdminPaymentService _adminPaymentService;
+namespace ConferenceWebApp.Controllers.Admin;
 
-    public AdminCheckPaymentController(
-        IUserProfileService userProfileService,
-        IAdminPaymentService adminPaymentService)
-        : base(userProfileService)
-    {
-        _adminPaymentService = adminPaymentService;
-    }
+[Authorize(Roles = SystemRoles.Admin)]
+public class AdminCheckPaymentController(
+    IUserProfileService userProfileService,
+    IAdminPaymentService adminPaymentService, ILogger<AdminCheckPaymentController> logger)  : BaseController(userProfileService, logger)
+{
+    private readonly IAdminPaymentService _adminPaymentService = adminPaymentService;
 
     public async Task<IActionResult> Index()
     {

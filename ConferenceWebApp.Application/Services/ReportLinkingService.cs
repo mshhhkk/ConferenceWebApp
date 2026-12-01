@@ -40,7 +40,7 @@ public sealed class ReportLinkingService : IReportLinkingService
         Directory.CreateDirectory(_uploadsDir);
     }
 
-    public async Task<LinkingResult> BindByEmailAsync(Guid userId, string email, CancellationToken ct = default)
+    public async Task<LinkingResult> BindReportByUserIdAsync(Guid userId, string email, CancellationToken ct = default)
     {
         var result = new LinkingResult();
         if (string.IsNullOrWhiteSpace(email))

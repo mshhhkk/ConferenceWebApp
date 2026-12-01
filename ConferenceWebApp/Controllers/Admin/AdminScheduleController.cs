@@ -1,21 +1,16 @@
 ﻿using ConferenceWebApp.Application.DTOs.Admin;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Application.Interfaces.Services.Admin;
-using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+namespace ConferenceWebApp.Controllers.Admin;
 [Authorize(Roles = SystemRoles.Admin)]
-public class AdminScheduleController : BaseController
+public class AdminScheduleController(IScheduleAdminService scheduleService, IUserProfileService userProfileService,
+    ILogger<AdminScheduleController> logger) : BaseController(userProfileService, logger)
 {
-    private readonly IScheduleAdminService _scheduleService;
-
-    public AdminScheduleController(IScheduleAdminService scheduleService, IUserProfileService userProfileService)
-        : base(userProfileService)
-    {
-        _scheduleService = scheduleService;
-    }
+    private readonly IScheduleAdminService _scheduleService = scheduleService;
 
     [HttpGet]
     public async Task<IActionResult> Index()
