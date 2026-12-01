@@ -107,7 +107,7 @@ public class ExtendedThesisService(
         return Result<EditExtendedThesisDTO>.Success(dto);
     }
 
-    public async Task<Result> UpdateExtendedThesisAsync(Guid userId, EditExtendedThesisDTO dto)
+    public async Task<Result> TryUpdateExtendedThesisAsync(Guid userId, EditExtendedThesisDTO dto)
     {
         _logger.ExtendedThesisUpdateStarted(dto.ReportId, userId);
 

@@ -16,25 +16,13 @@ public class ExtendedThesisController(
     ILogger<ExtendedThesisController> logger) : BaseController(userProfileService, logger)
 {
     private readonly IExtendedThesisService _thesisService = thesisService;
-    private readonly IUserProfileService _userProfileService = userProfileService;
-    private readonly ILogger<ExtendedThesisController> _logger = logger;
 
     public async Task<IActionResult> Index()
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-        {
-            return RedirectToAction("Login", "Auth");
-        }
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
-        if (userProfile == null)
-        { 
-            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
-            return RedirectToAction("Login", "Auth");
-        }
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var resultExtThesis = await _thesisService.GetExtendedThesisesAsync(userId);
         if (!resultExtThesis.IsSuccess)
@@ -60,18 +48,8 @@ public class ExtendedThesisController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var userProfileJson = HttpContext.Session.GetString("UserProfile");
-        if (string.IsNullOrEmpty(userProfileJson))
-        {
-            return RedirectToAction("Login", "Auth");
-        }
-
-        var userProfile = JsonConvert.DeserializeObject<UserProfileDTO>(userProfileJson);
-        if (userProfile == null)
-        {
-            TempData["Error"] = "Не удалось загрузить профиль пользователя.";
-            return RedirectToAction("Login", "Auth");
-        }
+        var userProfile = GetUserProfileFromSession();
+        if (userProfile is null) return RedirectToAction("Login", "Auth");
 
         var result = await _thesisService.GetThesisAsync(userId, reportId);
         if (!result.IsSuccess)
@@ -95,14 +73,7 @@ public class ExtendedThesisController(
     {
         if (RequireUserId(out var userId) is { } redirect) return redirect;
 
-        var resultEdit = await _thesisService.GetThesisAsync(userId, vm.Thesis.ReportId);
-        if (!resultEdit.IsSuccess)
-        {
-            TempData["Error"] = resultEdit.ErrorMessage;
-            return View(vm);
-        }
-
-        var result = await _thesisService.UpdateExtendedThesisAsync(userId, vm.Thesis);
+        var result = await _thesisService.TryUpdateExtendedThesisAsync(userId, vm.Thesis);
         if (!result.IsSuccess)
         {
             TempData["Error"] = result.ErrorMessage;

@@ -1,9 +1,11 @@
 ﻿using ConferenceWebApp.Application.DTOs.AuthDTOs;
+using ConferenceWebApp.Application.DTOs.PersonalAccountDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Newtonsoft.Json;
 using System.Runtime.CompilerServices;
 using System.Security.Claims;
 
@@ -87,7 +89,12 @@ public abstract class BaseController(
 
         return false;
     }
-
+    protected UserProfileDTO? GetUserProfileFromSession()
+    {
+        var json = HttpContext.Session.GetString("UserProfile");
+        if (string.IsNullOrEmpty(json)) return null;
+        return JsonConvert.DeserializeObject<UserProfileDTO>(json);
+    }
     protected Guid? CurrentUserId
     {
         get

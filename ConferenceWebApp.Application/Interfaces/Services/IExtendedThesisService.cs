@@ -8,5 +8,5 @@ public interface IExtendedThesisService
 
     Task<Result<EditExtendedThesisDTO>> GetThesisAsync(Guid userId, Guid reportId);
 
-    Task<Result> UpdateExtendedThesisAsync(Guid userId, EditExtendedThesisDTO dto);
+    Task<Result> TryUpdateExtendedThesisAsync(Guid userId, EditExtendedThesisDTO dto);
 }
