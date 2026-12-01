@@ -2,6 +2,7 @@
 using ConferenceWebApp.Application.Interfaces.Repositories;
 using ConferenceWebApp.Application.Interfaces.ServiceOrchestrators;
 using ConferenceWebApp.Application.Interfaces.Services;
+using ConferenceWebApp.Application.Orchestrators;
 using ConferenceWebApp.Application.Services;
 using ConferenceWebApp.Application.Services.Orchestrators;
 using ConferenceWebApp.Domain.Entities;
@@ -82,6 +83,7 @@ public class Program
                 return new ReportCsvReader(csvPath, ',', logger);
             });
             builder.Services.AddScoped<IAuthenticationOrchestrator, AuthenticationOrchestrator>();
+            builder.Services.AddScoped<IPersonalAccountOrchestrator, PersonalAccountOrchestrator>();
             builder.Services.AddScoped<IReportLinkingService>(sp =>
             {
                 var csv = sp.GetRequiredService<IReportCsvReader>();
