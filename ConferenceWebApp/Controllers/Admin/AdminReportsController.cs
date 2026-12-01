@@ -50,7 +50,14 @@ public class AdminReportsController(
             return View("ConfirmApproval");
         }
 
-        await _reportService.ApproveReportAsync(id);
+        var result = await _reportService.TryApproveReportAsync(id);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Index));
+        }
+
+        TempData["Message"] = "Доклад одобрен.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -66,27 +73,35 @@ public class AdminReportsController(
             return View("ConfirmRollback");
         }
 
-        await _reportService.RollbackReportAsync(id);
+        var result = await _reportService.TryRollbackReportAsync(id);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Index));
+        }
+
+        TempData["Message"] = "Статус доклада откачен.";
         return RedirectToAction(nameof(Index));
     }
+
     [HttpGet]
     public async Task<IActionResult> Reject(Guid id)
     {
         var report = await _reportService.GetReportByIdAsync(id);
         if (report == null) return NotFound();
 
-
-        return View(id);
+        return View(report);
     }
-
 
     [HttpPost]
     public async Task<IActionResult> Reject(Guid id, string comment)
     {
-        var report = await _reportService.GetReportByIdAsync(id);
-        if (report == null) return NotFound();
-
-        await _reportService.RejectReportAsync(id, comment);
+        var result = await _reportService.TryRejectReportAsync(id, comment);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Index));
+        }
 
         TempData["Message"] = "Доклад отклонен успешно с комментариями.";
         return RedirectToAction(nameof(Index));
@@ -95,22 +110,26 @@ public class AdminReportsController(
     [HttpPost]
     public async Task<IActionResult> ApproveExtendedThesis(Guid id)
     {
-        var report = await _reportService.GetReportByIdAsync(id);
-        if (report == null) return NotFound();
-
-        await _reportService.ApproveExtendedThesisAsync(id);  // Одобряем расширенный тезис
+        var result = await _reportService.TryApproveExtendedThesisAsync(id);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Index));
+        }
 
         TempData["Message"] = "Расширенный тезис одобрен.";
-        return RedirectToAction(nameof(Index));  // Перенаправляем обратно на список отчетов
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     public async Task<IActionResult> RejectExtendedThesis(Guid id, string comment)
     {
-        var report = await _reportService.GetReportByIdAsync(id);
-        if (report == null) return NotFound();
-
-        await _reportService.RejectExtendedThesisAsync(id, comment);  // Отклоняем расширенный тезис с комментарием
+        var result = await _reportService.TryRejectExtendedThesisAsync(id, comment);
+        if (!result.IsSuccess)
+        {
+            TempData["Error"] = result.ErrorMessage;
+            return RedirectToAction(nameof(Index));
+        }
 
         TempData["Message"] = "Расширенный тезис отклонен с комментариями.";
         return RedirectToAction(nameof(Index));

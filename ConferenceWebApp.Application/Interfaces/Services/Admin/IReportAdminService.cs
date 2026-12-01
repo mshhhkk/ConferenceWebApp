@@ -6,19 +6,17 @@ public interface IReportAdminService
 {
     Task<AdminFilteredReportsListDTO> GetFilteredReportsAsync(string? search);
 
-    //Task<FileStreamResult?> DownloadReportFileAsync(Guid id);
+    Task<Result> TryApproveReportAsync(Guid id);
 
-    Task<bool> ApproveReportAsync(Guid id);
-
-    Task<bool> RollbackReportAsync(Guid id);
+    Task<Result> TryRollbackReportAsync(Guid id);
 
     Task<Reports?> GetReportByIdAsync(Guid id);
     Task<string?> GetReportFilePathAsync(Guid id);
-    Task RejectReportAsync(Guid id, string comment);
+    Task<Result> TryRejectReportAsync(Guid id, string comment);
 
-    Task<bool> RejectExtendedThesisAsync(Guid id, string comment);
+    Task<Result> TryRejectExtendedThesisAsync(Guid id, string comment);
 
-    Task<bool> ApproveExtendedThesisAsync(Guid id);
+    Task<Result> TryApproveExtendedThesisAsync(Guid id);
 
 
 }

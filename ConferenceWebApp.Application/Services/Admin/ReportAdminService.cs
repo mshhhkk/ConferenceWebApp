@@ -9,7 +9,6 @@ using ConferenceWebApp.Domain;
 
 namespace ConferenceWebApp.Application.Services.Admin;
 
-
 public class ReportAdminService(
     IReportsRepository reportsRepository,
     IUserProfileRepository userProfileRepository,
@@ -72,9 +71,7 @@ public class ReportAdminService(
 
                     if (profile != null)
                     {
-                        dto.AuthorFullName =
-                            $"{profile.LastName} {profile.FirstName} {profile.MiddleName}";
-
+                        dto.AuthorFullName = $"{profile.LastName} {profile.FirstName} {profile.MiddleName}";
                         dto.Organization = profile.Organization!;
                     }
                 }
@@ -119,12 +116,10 @@ public class ReportAdminService(
             return null;
         }
 
-        return string.IsNullOrEmpty(report.FilePath)
-            ? null
-            : report.FilePath;
+        return string.IsNullOrEmpty(report.FilePath) ? null : report.FilePath;
     }
 
-    public async Task<bool> ApproveReportAsync(Guid id)
+    public async Task<Result> TryApproveReportAsync(Guid id)
     {
         _logger.ExtendedThesisApproving(id);
 
@@ -133,12 +128,8 @@ public class ReportAdminService(
 
         if (userProfile == null || report == null)
         {
-            _logger.ReportApproveFailed(
-                id,
-                report != null,
-                userProfile != null);
-
-            return false;
+            _logger.ReportApproveFailed(id, report != null, userProfile != null);
+            return Result.Failure("Доклад или профиль пользователя не найден.");
         }
 
         report.Status = ReportStatus.ThesisApproved;
@@ -151,10 +142,10 @@ public class ReportAdminService(
 
         _logger.ReportApproved(id);
 
-        return true;
+        return Result.Success();
     }
 
-    public async Task<bool> RollbackReportAsync(Guid id)
+    public async Task<Result> TryRollbackReportAsync(Guid id)
     {
         _logger.ReportRollbackStarted(id);
 
@@ -163,12 +154,8 @@ public class ReportAdminService(
 
         if (userProfile == null || report == null)
         {
-            _logger.ReportRollbackFailed(
-                id,
-                report != null,
-                userProfile != null);
-
-            return false;
+            _logger.ReportRollbackFailed(id, report != null, userProfile != null);
+            return Result.Failure("Доклад или профиль пользователя не найден.");
         }
 
         report.Status = ReportStatus.SubmittedThesis;
@@ -179,7 +166,7 @@ public class ReportAdminService(
 
         _logger.ReportRollbackCompleted(id);
 
-        return true;
+        return Result.Success();
     }
 
     public async Task<Reports?> GetReportByIdAsync(Guid id)
@@ -191,7 +178,7 @@ public class ReportAdminService(
         return report;
     }
 
-    public async Task RejectReportAsync(Guid id, string comment)
+    public async Task<Result> TryRejectReportAsync(Guid id, string comment)
     {
         _logger.ReportRejecting(id);
 
@@ -200,7 +187,7 @@ public class ReportAdminService(
         if (report == null)
         {
             _logger.ReportRejectNotFound(id);
-            return;
+            return Result.Failure("Доклад не найден.");
         }
 
         report.Status = ReportStatus.ThesisReturnedForCorrection;
@@ -209,9 +196,10 @@ public class ReportAdminService(
         await _reportsRepository.UpdateReportAsync(report);
 
         _logger.ReportRejected(id);
+        return Result.Success();
     }
 
-    public async Task<bool> ApproveExtendedThesisAsync(Guid id)
+    public async Task<Result> TryApproveExtendedThesisAsync(Guid id)
     {
         _logger.ExtendedThesisApproving(id);
 
@@ -220,7 +208,7 @@ public class ReportAdminService(
         if (report == null)
         {
             _logger.ExtendedThesisApprovedNotFound(id);
-            return false;
+            return Result.Failure("Доклад не найден.");
         }
 
         var user = await _userProfileRepository.GetUserProfileByReportIdAsync(id);
@@ -228,7 +216,7 @@ public class ReportAdminService(
         if (user == null)
         {
             _logger.UserProfileNotFound(id.ToString());
-            return false;
+            return Result.Failure("Профиль пользователя не найден.");
         }
 
         report.Status = ReportStatus.ExtendedThesisApproved;
@@ -239,10 +227,10 @@ public class ReportAdminService(
 
         _logger.ExtendedThesisApproved(id);
 
-        return true;
+        return Result.Success();
     }
 
-    public async Task<bool> RejectExtendedThesisAsync(Guid id, string comment)
+    public async Task<Result> TryRejectExtendedThesisAsync(Guid id, string comment)
     {
         _logger.ExtendedThesisRejecting(id);
 
@@ -251,7 +239,7 @@ public class ReportAdminService(
         if (report == null)
         {
             _logger.ExtendedThesisRejectNotFound(id);
-            return false;
+            return Result.Failure("Доклад не найден.");
         }
 
         report.Status = ReportStatus.ExtendedThesisReturnedForCorrection;
@@ -261,6 +249,6 @@ public class ReportAdminService(
 
         _logger.ExtendedThesisRejected(id);
 
-        return true;
+        return Result.Success();
     }
 }

@@ -1,5 +1,4 @@
-﻿using ConferenceWebApp.Application.Controllers;
-using ConferenceWebApp.Application.DTOs.ReportsRefferDTOs;
+﻿using ConferenceWebApp.Application.DTOs.ReportsRefferDTOs;
 using ConferenceWebApp.Application.Interfaces.Services;
 using ConferenceWebApp.Controllers;
 using ConferenceWebApp.Domain.Entities;
